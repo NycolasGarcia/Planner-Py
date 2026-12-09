@@ -189,11 +189,11 @@
             });
         });
         list.querySelectorAll('[data-purge-project]').forEach(btn => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', async () => {
                 const p = trashed.find(t => String(t.id) === btn.dataset.purgeProject);
                 const msg = `Excluir "${p.name}" permanentemente? Isso apaga ${p.column_count} coluna(s) e ${p.card_count} card(s) pra sempre.`
                     + ` Tasklists vinculadas a esses cards vão junto pra Lixeira de Tasks (com o prazo delas).`;
-                if (!confirm(msg)) return;
+                if (!await window.confirmDialog(msg)) return;
                 fetch('/api/projects/' + btn.dataset.purgeProject, { method: 'DELETE' }).then(loadProjects);
             });
         });

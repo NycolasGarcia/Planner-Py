@@ -124,13 +124,19 @@
         // Aberto a partir de um evento que é prazo: o dono manda, então
         // tirar o vínculo apaga o próprio evento. Confirma e fecha.
         if (K === 'event' && OWNERS.includes(other.kind)) {
-            if (!confirm('Este evento é prazo desse objeto. Tirar o prazo apaga o evento. Continuar?')) return;
-            errEl.textContent = '';
+            // confirmDialog fecha este modal antes (Bootstrap não empilha) e
+            // reabre se cancelar; confirmado, o evento some e o modal fica fechado.
+            const ok = await window.confirmDialog('Este evento é prazo desse objeto. Tirar o prazo apaga o evento. Continuar?',
+                { confirmText: 'Apagar evento', returnTo: modalEl });
+            if (!ok) return;
             try {
                 await api('DELETE', '/api/links', { a: self(), b: other });
-                changed = true;
-                modal.hide();
-            } catch (e) { errEl.textContent = e.message; }
+            } catch (e) {
+                modal.show();   // falhou: reabre o modal mostrando o erro
+                errEl.textContent = e.message;
+                return;
+            }
+            if (typeof opts.onChange === 'function') opts.onChange();
             return;
         }
         return mutate(() => api('DELETE', '/api/links', { a: self(), b: other }));

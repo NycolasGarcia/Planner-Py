@@ -1,0 +1,63 @@
+<!-- Confirmação padrão do app (nunca o confirm() do navegador).
+     Uso: if (await window.confirmDialog('Excluir X permanentemente?')) { ... }
+     Opções: confirmText (rótulo do botão, padrão "Excluir");
+             returnTo (elemento de um modal aberto agora: o Bootstrap não
+             empilha modal sobre modal, então ele é fechado antes e reaberto
+             se a pessoa cancelar). -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalMessage">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-body text-center py-4">
+                <p class="mb-3" id="confirmModalMessage"></p>
+                <div class="d-flex gap-2 justify-content-center">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="confirmModalOk">Excluir</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const el = document.getElementById('confirmModal');
+    const okBtn = document.getElementById('confirmModalOk');
+    // bootstrap.bundle carrega DEPOIS dos modais (fim do base.html): instancia sob demanda
+    const instance = (m) => bootstrap.Modal.getOrCreateInstance(m);
+    // Bootstrap ignora hide() durante a transição de abrir (fade): tenta de
+    // novo até o 'hidden' disparar, senão a confirmação ficaria esperando
+    // pra sempre num clique rápido logo após o modal abrir.
+    const whenHidden = (m) => new Promise(res => {
+        if (!m.classList.contains('show')) return res();
+        let done = false;
+        m.addEventListener('hidden.bs.modal', () => { done = true; res(); }, { once: true });
+        const tryHide = (n) => {
+            if (done) return;
+            instance(m).hide();
+            if (n < 20) setTimeout(() => tryHide(n + 1), 150);
+        };
+        tryHide(0);
+    });
+
+    window.confirmDialog = async function (message, opts) {
+        opts = opts || {};
+        if (opts.returnTo) await whenHidden(opts.returnTo);
+        document.getElementById('confirmModalMessage').textContent = message;
+        okBtn.textContent = opts.confirmText || 'Excluir';
+        const confirmed = await new Promise(resolve => {
+            let ok = false;
+            const onOk = () => { ok = true; instance(el).hide(); };
+            okBtn.addEventListener('click', onOk, { once: true });
+            el.addEventListener('hidden.bs.modal', () => {
+                okBtn.removeEventListener('click', onOk);
+                resolve(ok);
+            }, { once: true });
+            instance(el).show();
+        });
+        if (!confirmed && opts.returnTo) instance(opts.returnTo).show();
+        return confirmed;
+    };
+    // Enter confirma (o foco vai pro botão ao abrir)
+    el.addEventListener('shown.bs.modal', () => okBtn.focus());
+})();
+</script>

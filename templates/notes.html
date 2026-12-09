@@ -69,24 +69,6 @@
 
 {% block content %}
 
-<!-- Modal de confirmação de exclusão -->
-<div class="modal fade" id="deleteNoteModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-body text-center py-4">
-                <p class="mb-3" id="deleteModalMessage">Excluir esta nota?</p>
-                <div class="d-flex gap-2 justify-content-center">
-                    <button class="btn btn-sm btn-outline-secondary"
-                            data-bs-dismiss="modal">Cancelar</button>
-                    <button class="btn btn-sm btn-danger" id="confirmDeleteBtn">Excluir</button>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-
-
 <div class="row g-3 h-100" id="notesRoot">
 
     <!-- SIDEBAR DAS NOTAS -->
@@ -367,7 +349,6 @@
     let isPinned      = false;
     let selectMode    = false;
     let selectedIds   = new Set();
-    let pendingDelete = null;
     let allNotes      = [];
     const [_defaultSortBy, _defaultSortDir] = (window.__settings?.['notas.default_sort'] || 'order-asc').split('-');
     let sortBy        = _defaultSortBy;
@@ -1242,12 +1223,9 @@
         }
     }
 
-    const _deleteModal = new bootstrap.Modal(document.getElementById('deleteNoteModal'));
-
-    function openDeleteModal(msg, action) {
-        document.getElementById('deleteModalMessage').textContent = msg;
-        pendingDelete = action;
-        _deleteModal.show();
+    // Confirmação padrão do app (common/modals/confirm_modal.html)
+    async function openDeleteModal(msg, action) {
+        if (await window.confirmDialog(msg)) action();
     }
 
     async function deleteNote() {
@@ -1305,10 +1283,6 @@
 
     document.getElementById('noteSaveBtn').addEventListener('click', saveNote);
 
-    document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
-        _deleteModal.hide();
-        if (pendingDelete) { pendingDelete(); pendingDelete = null; }
-    });
 
     // Permanente quando a nota já está na Lixeira (2º delete) ou quando a
     // retenção está configurada como "nenhum" (Lixeira efetivamente off).

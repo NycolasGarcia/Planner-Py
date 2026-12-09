@@ -342,8 +342,13 @@ def _write(link):
             db.rollback()
             return jsonify({'error': str(e)}), e.status
         db.commit()
-        kind, obj = _get(db, data.get('a'))
-        return jsonify(links_of(db, kind, obj))
+        # `a` pode ter deixado de existir: tirar o prazo apaga o evento (o
+        # dono manda) — a operação deu certo, só não há mais o que listar.
+        a = data.get('a') or {}
+        obj = db.get(MODELS[a['kind']], a.get('id'))
+        if obj is None:
+            return jsonify({'kind': a['kind'], 'id': a.get('id'), 'deleted': True})
+        return jsonify(links_of(db, a['kind'], obj))
 
 
 @links_bp.route('/api/links', methods=['POST'])

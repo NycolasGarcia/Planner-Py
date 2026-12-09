@@ -14,22 +14,6 @@
 
 {% block content %}
 
-<!-- Modal de confirmação de exclusão (compartilhado lista/task — mensagem
-     trocada em runtime, mesmo padrão do deleteNoteModal). -->
-<div class="modal fade" id="deleteTaskModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-body text-center py-4">
-                <p class="mb-3" id="deleteTaskModalMessage">Excluir?</p>
-                <div class="d-flex gap-2 justify-content-center">
-                    <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button class="btn btn-sm btn-danger" id="confirmDeleteTaskBtn">Excluir</button>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
 <div class="row g-3 h-100" id="tasksRoot">
 
     <!-- SIDEBAR: listas -->
@@ -303,12 +287,9 @@
     const doneSectionEl = document.getElementById('doneTasksSection');
     const doneListEl = document.getElementById('doneTasksList');
     const rowTemplate = document.getElementById('taskRowTemplate');
-    const deleteModalEl = document.getElementById('deleteTaskModal');
-    const deleteModal = new bootstrap.Modal(deleteModalEl);
-    // Modal sobrou só pra excluir PERMANENTEMENTE (purge da lixeira) — mover
-    // pra lixeira é reversível (restaurar é 1 clique) e não pede mais
-    // confirmação, ver taskListDeleteBtn/tlBulkDeleteBtn abaixo.
-    let pendingPurgeId = null;
+    // Confirmação só pra excluir PERMANENTEMENTE (purge da lixeira), via
+    // window.confirmDialog (common/modals/confirm_modal.html) — mover pra
+    // lixeira é reversível e não pede confirmação.
 
     // ---------- Mobile pane switch (mesmo padrão de showMobileList/Editor
     // em Notas: troca classes d-flex/d-none, desktop mostra os 2 juntos). ----------
@@ -516,12 +497,11 @@
                 await fetch(`/api/tasklists/${id}/restore`, { method: 'POST' });
                 loadTaskLists();
             });
-            row.querySelector('.tl-purge-btn').addEventListener('click', () => {
+            row.querySelector('.tl-purge-btn').addEventListener('click', async () => {
                 const tl = filtered.find(t => t.id === id);
-                pendingPurgeId = id;
-                document.getElementById('deleteTaskModalMessage').textContent =
-                    `Excluir "${tl.name}" permanentemente? Essa ação não pode ser desfeita.`;
-                deleteModal.show();
+                if (!await window.confirmDialog(`Excluir "${tl.name}" permanentemente? Essa ação não pode ser desfeita.`)) return;
+                await fetch(`/api/tasklists/${id}`, { method: 'DELETE' });
+                loadTaskLists();
             });
         });
         // Mesma lógica de visibilidade da lixeira de Notas: "always" sempre
@@ -915,16 +895,6 @@
         applyTaskFilter();
         loadTaskLists();
     }
-
-    // Único uso restante do modal: purgar (excluir permanentemente) uma
-    // lista já na Lixeira — ver tl-purge-btn em renderTrashedTaskLists.
-    document.getElementById('confirmDeleteTaskBtn').addEventListener('click', async () => {
-        if (!pendingPurgeId) return;
-        await fetch(`/api/tasklists/${pendingPurgeId}`, { method: 'DELETE' });
-        pendingPurgeId = null;
-        deleteModal.hide();
-        loadTaskLists();
-    });
 
     // Mover pra Lixeira é reversível — sem confirmação, mesmo padrão do
     // delete de uma lista só (taskListDeleteBtn acima).
