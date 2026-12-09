@@ -86,7 +86,8 @@
             #appAside .nav-pills .nav-link.active,
             #appAside .nav-pills .show > .nav-link,
             .nav-pills .nav-link.settings-tab.active,
-            .nav-pills .show > .nav-link.settings-tab {
+            .nav-pills .show > .nav-link.settings-tab,
+            #projectNotesTabs .nav-link.active {
                 background-color: var(--app-accent);
                 color: #fff;
             }
@@ -127,6 +128,22 @@
             .btn-check:focus-visible + .btn {
                 box-shadow: 0 0 0 .25rem rgba(var(--app-accent-rgb), .25) !important;
             }
+            /* Thumb do slider (.form-range) — também #0d6efd queimado no
+               Bootstrap, sem variável. */
+            .form-range::-webkit-slider-thumb { background-color: var(--app-accent); }
+            .form-range::-moz-range-thumb     { background-color: var(--app-accent); }
+            .form-range::-webkit-slider-thumb:active { background-color: color-mix(in srgb, var(--app-accent) 40%, white); }
+            .form-range::-moz-range-thumb:active     { background-color: color-mix(in srgb, var(--app-accent) 40%, white); }
+            /* Regras separadas de propósito: pseudo-elemento de vendor
+               desconhecido invalida o seletor inteiro se agrupado. */
+            .form-range:focus::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--bs-body-bg), 0 0 0 .25rem rgba(var(--app-accent-rgb), .25); }
+            .form-range:focus::-moz-range-thumb     { box-shadow: 0 0 0 1px var(--bs-body-bg), 0 0 0 .25rem rgba(var(--app-accent-rgb), .25); }
+            /* .list-group é flex em coluna: item com overflow:hidden (ex:
+               .text-truncate) tem min-height 0 e ENCOLHE pra caber no
+               max-height da lista em vez de ela rolar — com muitos
+               resultados as linhas ficavam espremidas. Item de lista nunca
+               deve encolher. */
+            .list-group > .list-group-item { flex-shrink: 0; }
             {% if settings_dict['customizacao.fonte'] in _app_fonts %}
             /* Fonte geral do app — a nota tem a própria (Settings > Notas),
                que sobrescreve isso só dentro do editor/preview. Também
@@ -176,6 +193,7 @@
         {% include 'common/modals/color_picker.html' %}
         {% include 'common/modals/folder_picker.html' %}
         {% include 'common/modals/changelog.html' %}
+        {% include 'common/modals/link_modal.html' %}
     </body>
     <script src="{{ url_for('static', filename='bootstrap/js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ url_for('static', filename='aos/aos.js') }}"></script>

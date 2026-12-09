@@ -12,7 +12,12 @@ from models.event import Event
 from models.note import Note
 from models.settings import Setting
 
-from routes.tasks import _apply_deadline, _serialize_deadline, _delete_owned_event, _task_is_done
+from routes.links import sync_card_tasklist_rank
+from models.note_folder import NoteFolder
+from routes.tasks import (
+    _apply_deadline, _serialize_deadline, _delete_owned_event, _task_is_done,
+    _trash_or_delete_tasklist, _tl_trash_retention_days,
+)
 
 projects_bp = Blueprint('projects', __name__)
 
@@ -42,13 +47,13 @@ def _card_effective_source(db, card):
         if tl:
             event = db.get(Event, tl.event_id) if tl.event_id else None
             progress = {'done': sum(1 for t in tl.tasks if _task_is_done(t)), 'total': len(tl.tasks)}
-            return tl.name, tl.notes_id, event, progress, tl.rank
+            return tl.name, tl.notes_id, event, progress, tl.rank, tl.note_folder_id
     event = db.get(Event, card.event_id) if card.event_id else None
-    return card.name, card.notes_id, event, None, card.rank
+    return card.name, card.notes_id, event, None, card.rank, card.note_folder_id
 
 
 def _serialize_card(card, db):
-    name, notes_id, event, task_progress, rank = _card_effective_source(db, card)
+    name, notes_id, event, task_progress, rank, note_folder_id = _card_effective_source(db, card)
     return {
         'id':            card.id,
         'column_id':     card.column_id,
@@ -56,6 +61,7 @@ def _serialize_card(card, db):
         'description':   card.description,
         'rank':          rank,
         'notes_id':      notes_id,
+        'note_folder_id': note_folder_id,
         'deadline':      _serialize_deadline(event),
         'tasklist_id':   card.tasklist_id,
         'task_progress': task_progress,
@@ -84,21 +90,34 @@ def _serialize_column(column, db, include_cards=False):
 def _project_aggregate_ids(project, db):
     # note_ids/event_ids distintos: do próprio projeto + o efetivo de cada
     # card (já resolvido acima — própria ou da tasklist vinculada, nunca
-    # as duas ao mesmo tempo).
+    # as duas ao mesmo tempo). Slot de nota pode ser uma PASTA: aí entram
+    # as notas que estão nela agora (related_notes guarda de qual pasta
+    # veio, pro board mostrar o ícone-link da Visão de pasta).
     note_ids = set()
     event_ids = set()
-    if project.notes_id:
-        note_ids.add(project.notes_id)
+    related = {}   # note_id -> via_folder_id (None = vínculo direto)
+
+    def add_slot(notes_id, folder_id):
+        if notes_id:
+            note_ids.add(notes_id)
+            related.setdefault(notes_id, None)
+        if folder_id:
+            folder = db.get(NoteFolder, folder_id)
+            if folder:
+                for n in db.execute(select(Note).where(Note.folder_id == folder_id).order_by(Note.order)).scalars():
+                    note_ids.add(n.id)
+                    related.setdefault(n.id, folder_id)
+
+    add_slot(project.notes_id, project.note_folder_id)
     if project.event_id:
         event_ids.add(project.event_id)
     for column in project.columns:
         for card in column.cards:
-            _, notes_id, event, _, _ = _card_effective_source(db, card)
-            if notes_id:
-                note_ids.add(notes_id)
+            _, notes_id, event, _, _, folder_id = _card_effective_source(db, card)
+            add_slot(notes_id, folder_id)
             if event:
                 event_ids.add(event.id)
-    return note_ids, event_ids
+    return note_ids, event_ids, related
 
 
 def _serialize_project(project, db, include_columns=False):
@@ -107,7 +126,7 @@ def _serialize_project(project, db, include_columns=False):
     columns = list(project.columns)  # já vem ordenado (order_by="Column.order")
     card_count = sum(len(c.cards) for c in columns)
     tasklist_count = sum(1 for c in columns for card in c.cards if card.tasklist_id)
-    note_ids, event_ids = _project_aggregate_ids(project, db)
+    note_ids, event_ids, related = _project_aggregate_ids(project, db)
     data = {
         'id':             project.id,
         'name':           project.name,
@@ -116,6 +135,7 @@ def _serialize_project(project, db, include_columns=False):
         'icon':           project.icon,
         'is_pinned':      project.is_pinned,
         'notes_id':       project.notes_id,
+        'note_folder_id': project.note_folder_id,
         'note_title':     note.title if note else None,
         'deadline':       _serialize_deadline(event),
         'deleted_at':     project.deleted_at.isoformat() if project.deleted_at else None,
@@ -124,6 +144,7 @@ def _serialize_project(project, db, include_columns=False):
         'card_count':     card_count,
         'tasklist_count': tasklist_count,
         'note_ids':       sorted(note_ids),
+        'related_notes':  [{'note_id': nid, 'via_folder_id': fid} for nid, fid in related.items()],
         'event_ids':      sorted(event_ids),
         # 1 segmento por coluna, na ordem do board — ver templates/projects.html
         'progress_bar':   [
@@ -164,6 +185,8 @@ def _apply_project_fields(db, project, data):
         project.is_pinned = bool(data['is_pinned'])
     if 'notes_id' in data:
         project.notes_id = data['notes_id']
+        if data['notes_id']:
+            project.note_folder_id = None
     if 'deadline' in data:
         _apply_deadline(db, project, data['deadline'])
 
@@ -210,13 +233,26 @@ def _apply_card_fields(db, card, data):
             card.name = name
         if 'notes_id' in data:
             card.notes_id = data['notes_id']
+            if data['notes_id']:
+                card.note_folder_id = None
         if 'deadline' in data:
             _apply_deadline(db, card, data['deadline'])
-        if 'rank' in data:
-            card.rank = data['rank']
 
-    if 'tasklist_id' in data:
+    # Prioridade card<->lista é uma só (ver routes/links.py): editar
+    # qualquer um dos lados grava nos dois; vincular fica com a mais alta.
+    if 'tasklist_id' in data and data['tasklist_id'] and data['tasklist_id'] != card.tasklist_id:
         card.tasklist_id = data['tasklist_id']
+        tl = db.get(TaskList, card.tasklist_id)
+        if tl:
+            sync_card_tasklist_rank(card, tl, use_higher=True)
+    elif 'tasklist_id' in data:
+        card.tasklist_id = data['tasklist_id']
+    if 'rank' in data:
+        tl = db.get(TaskList, card.tasklist_id) if card.tasklist_id else None
+        if tl:
+            sync_card_tasklist_rank(card, tl, rank=data['rank'])
+        else:
+            card.rank = data['rank']
     if 'column_id' in data:
         card.column_id = data['column_id']
 
@@ -255,15 +291,33 @@ def _project_colunas_iniciais(db):
         return 3
 
 
+def _delete_card_cascade(db, card, tl_retention):
+    # Por definição: apagar um card leva a tasklist vinculada junto (e, por
+    # tabela, o prazo dela) — mesmo mecanismo de lixeira do delete direto
+    # de TaskList (ver routes/tasks.py _trash_or_delete_tasklist), não é
+    # hard-delete direto. Só cuida do EFEITO COLATERAL aqui — apagar a
+    # linha do card em si continua responsabilidade de quem chama (delete
+    # direto ou cascade ORM de Column/Project), igual já era antes.
+    # Zera tasklist_id ANTES de mexer na TaskList (com flush): mesma
+    # pegadinha de FK do _delete_owned_event — se a tasklist já estiver na
+    # lixeira (hard-delete de verdade), o card ainda apontando pra ela
+    # quebra com FOREIGN KEY constraint.
+    _delete_owned_event(db, card)
+    tl = card.task_list
+    if tl:
+        card.tasklist_id = None
+        db.flush()
+        _trash_or_delete_tasklist(db, tl, tl_retention)
+
+
 def _delete_project_cascade_events(db, project):
-    # Cascade ORM (Project -> Column -> Card) apaga as linhas — mas Event
-    # "prazo" não sabe quem o referencia (ver models/event.py), então quem
-    # apaga o dono precisa apagar o Event junto, senão vira lixo solto no
-    # módulo de Eventos. TaskLists vinculadas a cards NÃO são tocadas
-    # (ver models/project_card.py) — sobrevivem intactas e desvinculadas.
+    # Cascade ORM (Project -> Column -> Card) apaga as linhas de Column/Card
+    # — mas Card precisa do tratamento manual de _delete_card_cascade pro
+    # Event próprio E a TaskList vinculada não virarem lixo solto.
+    tl_retention = _tl_trash_retention_days(db)
     for column in project.columns:
-        for card in column.cards:
-            _delete_owned_event(db, card)
+        for card in list(column.cards):
+            _delete_card_cascade(db, card, tl_retention)
 
 
 def _purge_expired_project_trash(db):
@@ -433,9 +487,11 @@ def delete_column(column_id):
         if not column:
             return jsonify({'error': 'not found'}), 404
         # Cascade ORM apaga os Cards da coluna (models/project_column.py) —
-        # tasklists vinculadas a eles sobrevivem (ver models/project_card.py).
-        for card in column.cards:
-            _delete_owned_event(db, card)
+        # tasklists vinculadas a eles vão junto pra Lixeira de Tasks, ver
+        # _delete_card_cascade.
+        tl_retention = _tl_trash_retention_days(db)
+        for card in list(column.cards):
+            _delete_card_cascade(db, card, tl_retention)
         db.delete(column)
         db.commit()
         return '', 204
@@ -524,11 +580,7 @@ def delete_card(card_id):
         card = db.get(Card, card_id)
         if not card:
             return jsonify({'error': 'not found'}), 404
-        # Prazo PRÓPRIO do card (se autônomo) é apagado junto, senão vira
-        # lixo solto no módulo de Eventos. TaskList vinculada (se houver)
-        # NÃO é tocada — sobrevive intacta, só perde o vínculo (ver
-        # models/project_card.py).
-        _delete_owned_event(db, card)
+        _delete_card_cascade(db, card, _tl_trash_retention_days(db))
         db.delete(card)
         db.commit()
         return '', 204

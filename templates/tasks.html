@@ -30,110 +30,6 @@
     </div>
 </div>
 
-<!-- Modal de Vínculos (compartilhado lista/task, igual o de exclusão) —
-     prazo (Event por trás) e nota vinculada moram aqui agora, não mais
-     como campos soltos no header/na linha da task. -->
-<div class="modal fade" id="taskLinkModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Vínculos <span class="text-muted small" id="taskLinkModalSubtitle"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-            </div>
-            <div class="modal-body d-flex flex-column gap-3">
-                <div>
-                    <label class="form-label small text-muted mb-1">Prazo</label>
-                    <div class="d-flex align-items-center gap-1">
-                        <input type="date" class="form-control form-control-sm" id="linkDeadlineInput">
-                        <button class="btn btn-sm btn-outline-secondary flex-shrink-0" type="button"
-                                id="linkRecurrenceToggleBtn" title="Recorrência">
-                            <i class="bi bi-arrow-repeat"></i>
-                        </button>
-                    </div>
-                    <div class="d-none border rounded p-2 mt-2" id="linkRecurrenceFields">
-                        <select class="form-select form-select-sm mb-2" id="linkRecurrenceType">
-                            <option value="interval">A cada N dias</option>
-                            <option value="weekdays">Dias da semana</option>
-                            <option value="monthday">Dia(s) do mês</option>
-                        </select>
-                        <input type="number" min="1" class="form-control form-control-sm d-none mb-2"
-                               id="linkRecurrenceInterval" placeholder="A cada quantos dias">
-                        <div class="d-none gap-1 mb-2 flex-wrap" id="linkWeekdaysWrap">
-                            {% for i, label in [(0,'S'),(1,'T'),(2,'Q'),(3,'Q'),(4,'S'),(5,'S'),(6,'D')] %}
-                            <input type="checkbox" class="btn-check" id="linkWeekday{{ i }}" value="{{ i }}">
-                            <label class="btn btn-sm btn-outline-secondary" for="linkWeekday{{ i }}">{{ label }}</label>
-                            {% endfor %}
-                        </div>
-                        <input type="text" class="form-control form-control-sm d-none mb-2"
-                               id="linkMonthdaysInput" placeholder="Dias do mês, ex: 1,15,28">
-                        <input type="date" class="form-control form-control-sm" id="linkRecurrenceEnd" placeholder="Termina em (opcional)">
-                    </div>
-                </div>
-                <!-- Prioridade (Eisenhower) — mesmo campo usado pelo Card
-                     de projeto quando linkado (ver models/task_list.py e
-                     routes/projects.py: card linkado usa ESTE rank, não o
-                     próprio). -->
-                <div>
-                    <label class="form-label small text-muted mb-1">Prioridade (Eisenhower)</label>
-                    <div class="d-grid gap-1" style="grid-template-columns: repeat(2, 1fr);">
-                        <button type="button" class="btn btn-sm btn-outline-danger" data-rank="1"><i class="bi bi-check-circle-fill"></i> Fazer</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-rank="2"><i class="bi bi-calendar-check-fill"></i> Agendar</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" data-rank="3"><i class="bi bi-person-plus-fill"></i> Delegar</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-rank="4"><i class="bi bi-trash-fill"></i> Deletar</button>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-link text-muted p-0 mt-1" id="linkRankClearBtn">Sem prioridade</button>
-                </div>
-                <div>
-                    <label class="form-label small text-muted mb-1">Nota vinculada</label>
-                    <!-- Só um vínculo informativo (mostra note_title no
-                         card) — não afeta cor/ícone da lista nem das tasks
-                         de forma nenhuma. -->
-
-                    <div class="d-flex align-items-center gap-2 mb-1 d-none" id="linkNoteCurrentWrap">
-                        <span class="badge bg-secondary flex-grow-1 text-truncate text-start fw-normal" id="linkNoteCurrentLabel"></span>
-                        <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" id="linkNoteRemoveBtn" title="Remover vínculo">
-                            <i class="bi bi-x-lg"></i>
-                        </button>
-                    </div>
-                    <input type="text" class="form-control form-control-sm" id="linkNoteSearch" placeholder="Buscar nota pra vincular...">
-                    <div class="list-group list-group-flush mt-1" id="linkNoteResults" style="max-height: 160px; overflow-y: auto;"></div>
-                </div>
-                <!-- Projeto: liga essa tasklist a um Card de um board (ver
-                     routes/projects.py). Card e TaskList não têm meio-termo
-                     (ver models/project_card.py) — uma vez linkado, nome/
-                     cor/ícone/nota/prazo do CARD viram os desta lista. -->
-                <div id="linkProjectBlock">
-                    <label class="form-label small text-muted mb-1">Projeto</label>
-
-                    <div class="d-none" id="linkProjectCurrentWrap">
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <span class="badge bg-secondary flex-grow-1 text-truncate text-start fw-normal" id="linkProjectCurrentLabel"></span>
-                            <a class="btn btn-sm btn-outline-secondary flex-shrink-0" id="linkProjectOpenBtn" title="Abrir board">
-                                <i class="bi bi-box-arrow-up-right"></i>
-                            </a>
-                            <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" id="linkProjectUnlinkBtn" title="Desvincular">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div id="linkProjectPickWrap">
-                        <input type="text" class="form-control form-control-sm" id="linkProjectSearch" placeholder="Buscar projeto pra vincular...">
-                        <div class="list-group list-group-flush mt-1" id="linkProjectResults" style="max-height: 120px; overflow-y: auto;"></div>
-                        <div class="d-none mt-2" id="linkProjectColumnWrap">
-                            <label class="form-label small text-muted mb-1">Coluna</label>
-                            <select class="form-select form-select-sm mb-2" id="linkProjectColumnSelect"></select>
-                            <button class="btn btn-sm btn-outline-secondary w-100" type="button" id="linkProjectCreateCardBtn">
-                                <i class="bi bi-plus-lg"></i> Criar cartão vinculado
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
 <div class="row g-3 h-100" id="tasksRoot">
 
     <!-- SIDEBAR: listas -->
@@ -255,11 +151,10 @@
                     </button>
                     <input type="hidden" id="taskListIconValue">
 
-                    <!-- Prazo + nota vinculada moram no modal de Vínculos
-                         agora (ver #taskLinkModal) — não é mais um botão
-                         reservado/desabilitado, abre de verdade. -->
+                    <!-- Prazo, prioridade, nota/pasta e projeto: modal de
+                         vínculo universal (common/modals/link_modal.html). -->
                     <button class="btn btn-sm btn-outline-info flex-shrink-0" type="button"
-                            id="taskListLinkBtn" title="Vínculos (prazo, nota)">
+                            id="taskListLinkBtn" title="Vínculos e prioridade">
                         <i class="bi bi-bezier2"></i>
                     </button>
 
@@ -410,7 +305,10 @@
     const rowTemplate = document.getElementById('taskRowTemplate');
     const deleteModalEl = document.getElementById('deleteTaskModal');
     const deleteModal = new bootstrap.Modal(deleteModalEl);
-    let pendingDelete = null; // array de ids de TaskList pendentes de confirmação — apagar task não usa mais modal
+    // Modal sobrou só pra excluir PERMANENTEMENTE (purge da lixeira) — mover
+    // pra lixeira é reversível (restaurar é 1 clique) e não pede mais
+    // confirmação, ver taskListDeleteBtn/tlBulkDeleteBtn abaixo.
+    let pendingPurgeId = null;
 
     // ---------- Mobile pane switch (mesmo padrão de showMobileList/Editor
     // em Notas: troca classes d-flex/d-none, desktop mostra os 2 juntos). ----------
@@ -474,7 +372,7 @@
                         ${dueDate}
                     </div>
                     ${tasklistMetaRowHtml('bi-kanban', tl.project_name)}
-                    ${tasklistMetaRowHtml('bi-journal-text', tl.note_title)}
+                    ${tasklistMetaRowHtml(tl.note_folder_name ? 'bi-folder2' : 'bi-journal-text', tl.note_folder_name || tl.note_title)}
                     <div style="height: .65rem;"></div>
                     <div class="d-flex align-items-center gap-2">
                         <div class="progress flex-grow-1" style="height: 8px;">
@@ -618,9 +516,12 @@
                 await fetch(`/api/tasklists/${id}/restore`, { method: 'POST' });
                 loadTaskLists();
             });
-            row.querySelector('.tl-purge-btn').addEventListener('click', async () => {
-                await fetch(`/api/tasklists/${id}`, { method: 'DELETE' });
-                loadTaskLists();
+            row.querySelector('.tl-purge-btn').addEventListener('click', () => {
+                const tl = filtered.find(t => t.id === id);
+                pendingPurgeId = id;
+                document.getElementById('deleteTaskModalMessage').textContent =
+                    `Excluir "${tl.name}" permanentemente? Essa ação não pode ser desfeita.`;
+                deleteModal.show();
             });
         });
         // Mesma lógica de visibilidade da lixeira de Notas: "always" sempre
@@ -887,18 +788,7 @@
         // Reflete no header (nome/cor/ícone/pin) sem reconstruir a lista de
         // tasks inteira à toa.
         renderTaskListHeader();
-        refreshTaskBadges();
         loadTaskLists();
-    }
-
-    // Prazo da PRÓPRIA lista mudou — não afeta as tasks, mas se o modal de
-    // Vínculos estava aberto pra lista, o valor em tela também precisa
-    // refletir a resposta mais recente do servidor.
-    function refreshTaskBadges() {
-        if (linkModalTarget && linkModalTarget.kind === 'tasklist') {
-            document.getElementById('linkDeadlineInput').value = currentTaskList.deadline ? currentTaskList.deadline.date : '';
-            refreshLinkNoteDisplay();
-        }
     }
 
     document.getElementById('taskListNameInput').addEventListener('change', function () {
@@ -920,11 +810,16 @@
         flashConfirm(document.querySelector('#taskListSaveBtn i'));
     });
 
-    document.getElementById('taskListDeleteBtn').addEventListener('click', () => {
-        pendingDelete = [currentTaskList.id];
-        document.getElementById('deleteTaskModalMessage').textContent =
-            `Mover a lista "${currentTaskList.name}" (e as tasks dela) pra Lixeira?`;
-        deleteModal.show();
+    // Mover pra Lixeira é reversível (restaurar é 1 clique) — sem
+    // confirmação, mesmo padrão de Notas/Projetos.
+    document.getElementById('taskListDeleteBtn').addEventListener('click', async () => {
+        await fetch(`/api/tasklists/${currentTaskList.id}`, { method: 'DELETE' });
+        currentTaskList = null;
+        detailEl.classList.add('d-none');
+        detailEl.classList.remove('d-flex');
+        emptyStateEl.classList.remove('d-none');
+        showMobileLists();
+        loadTaskLists();
     });
 
     document.getElementById('taskListCompleteAllBtn').addEventListener('click', async () => {
@@ -933,278 +828,19 @@
         loadTaskLists();
     });
 
-    // ---------- Modal de Vínculos (prazo + nota) — compartilhado entre a
-    // TaskList aberta e qualquer Task dela. linkModalTarget descreve QUEM
-    // está sendo editado no momento: como ler o prazo atual e como salvar. ----------
-    const linkModalEl = document.getElementById('taskLinkModal');
-    const linkModal = new bootstrap.Modal(linkModalEl);
-    let linkModalTarget = null; // { kind: 'tasklist'|'task', title, getDeadline(), save(deadline) }
-
-    function syncRecurrenceTypeVisibility(select, intervalEl, weekdaysEl, monthdaysEl) {
-        intervalEl.classList.toggle('d-none', select.value !== 'interval');
-        weekdaysEl.classList.toggle('d-none', select.value !== 'weekdays');
-        weekdaysEl.classList.toggle('d-flex', select.value === 'weekdays');
-        monthdaysEl.classList.toggle('d-none', select.value !== 'monthday');
-    }
-
-    function buildDeadlinePayload(dateVal, recurring, typeSel, intervalEl, weekdayEls, monthdaysEl, endEl) {
-        if (!dateVal) return null;
-        if (!recurring) return { date: dateVal, recurrence_enabled: false };
-        const type = typeSel.value;
-        const payload = {
-            date: dateVal, recurrence_enabled: true, recurrence_type: type,
-            recurrence_end: endEl.value || null,
-        };
-        if (type === 'interval') payload.recurrence_interval = parseInt(intervalEl.value, 10) || 1;
-        if (type === 'weekdays') payload.recurrence_weekdays = weekdayEls.filter(cb => cb.checked).map(cb => parseInt(cb.value, 10));
-        if (type === 'monthday') payload.recurrence_monthdays = (monthdaysEl.value || '').split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-        return payload;
-    }
-
-    function resetLinkRecurrenceFields() {
-        document.getElementById('linkRecurrenceType').value = 'interval';
-        document.getElementById('linkRecurrenceInterval').value = '';
-        document.querySelectorAll('#linkWeekdaysWrap input[type=checkbox]').forEach(cb => cb.checked = false);
-        document.getElementById('linkMonthdaysInput').value = '';
-        document.getElementById('linkRecurrenceEnd').value = '';
-        syncRecurrenceTypeVisibility(document.getElementById('linkRecurrenceType'),
-            document.getElementById('linkRecurrenceInterval'), document.getElementById('linkWeekdaysWrap'),
-            document.getElementById('linkMonthdaysInput'));
-    }
-
-    // ---------- Nota vinculada (dentro do modal de Vínculos) ----------
-    // Busca inline (sem modal dentro de modal) — cache simples de /api/notes,
-    // filtrado no client conforme digita.
-    let allNotesForLink = null;
-    async function loadNotesForLinkCache() {
-        if (!allNotesForLink) allNotesForLink = await fetch('/api/notes').then(r => r.json());
-        return allNotesForLink;
-    }
-
-    function renderLinkNoteResults(query) {
-        const q = query.trim().toLowerCase();
-        const list = document.getElementById('linkNoteResults');
-        if (!q) { list.innerHTML = ''; return; }
-        const matches = (allNotesForLink || []).filter(n => n.title.toLowerCase().includes(q)).slice(0, 20);
-        list.innerHTML = matches.map(n =>
-            `<button type="button" class="list-group-item list-group-item-action text-truncate" data-note-id="${n.id}">${escHtml(n.title)}</button>`
-        ).join('');
-        list.querySelectorAll('[data-note-id]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                if (!linkModalTarget) return;
-                await linkModalTarget.saveNote(parseInt(btn.dataset.noteId, 10));
-                refreshLinkNoteDisplay();
-                document.getElementById('linkNoteSearch').value = '';
-                list.innerHTML = '';
-            });
-        });
-    }
-
-    function refreshLinkNoteDisplay() {
-        if (!linkModalTarget) return;
-        const noteId = linkModalTarget.getNoteId();
-        const wrap = document.getElementById('linkNoteCurrentWrap');
-        const label = document.getElementById('linkNoteCurrentLabel');
-        if (noteId) {
-            const note = (allNotesForLink || []).find(n => n.id === noteId);
-            label.textContent = note ? note.title : `Nota #${noteId}`;
-            wrap.classList.remove('d-none');
-        } else {
-            wrap.classList.add('d-none');
-        }
-    }
-
-    document.getElementById('linkNoteSearch').addEventListener('input', function () {
-        renderLinkNoteResults(this.value);
-    });
-    document.getElementById('linkNoteRemoveBtn').addEventListener('click', async () => {
-        if (!linkModalTarget) return;
-        await linkModalTarget.saveNote(null);
-        refreshLinkNoteDisplay();
-    });
-
-    // ---------- Projeto (dentro do modal de Vínculos, só faz sentido pra
-    // tasklist — Task não tem Card/board próprio) ----------
-    let allProjectsForLink = null;
-    async function loadProjectsForLinkCache() {
-        if (!allProjectsForLink) allProjectsForLink = await fetch('/api/projects').then(r => r.json());
-        return allProjectsForLink;
-    }
-
-    function refreshLinkProjectDisplay() {
-        const linked = !!currentTaskList.project_id;
-        document.getElementById('linkProjectCurrentWrap').classList.toggle('d-none', !linked);
-        document.getElementById('linkProjectPickWrap').classList.toggle('d-none', linked);
-        if (linked) {
-            document.getElementById('linkProjectCurrentLabel').textContent = currentTaskList.project_name || `Projeto #${currentTaskList.project_id}`;
-            document.getElementById('linkProjectOpenBtn').href = '/projects/' + currentTaskList.project_id;
-        } else {
-            document.getElementById('linkProjectSearch').value = '';
-            document.getElementById('linkProjectResults').innerHTML = '';
-            document.getElementById('linkProjectColumnWrap').classList.add('d-none');
-        }
-    }
-
-    document.getElementById('linkProjectSearch').addEventListener('input', async function () {
-        const q = this.value.trim().toLowerCase();
-        const results = document.getElementById('linkProjectResults');
-        if (!q) { results.innerHTML = ''; return; }
-        const projects = await loadProjectsForLinkCache();
-        const matches = projects.filter(p => p.name.toLowerCase().includes(q)).slice(0, 20);
-        results.innerHTML = matches.map(p =>
-            `<button type="button" class="list-group-item list-group-item-action text-truncate" data-project-id="${p.id}">${escHtml(p.name)}</button>`
-        ).join('');
-        results.querySelectorAll('[data-project-id]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const project = await fetch('/api/projects/' + btn.dataset.projectId).then(r => r.json());
-                const select = document.getElementById('linkProjectColumnSelect');
-                select.innerHTML = project.columns.map(c => `<option value="${c.id}">${escHtml(c.name)}</option>`).join('');
-                document.getElementById('linkProjectColumnWrap').classList.toggle('d-none', project.columns.length === 0);
-                if (!project.columns.length) {
-                    alert('Esse projeto ainda não tem nenhuma coluna — crie uma coluna no board antes de vincular.');
-                }
-            });
-        });
-    });
-
-    document.getElementById('linkProjectCreateCardBtn').addEventListener('click', async () => {
-        const columnId = document.getElementById('linkProjectColumnSelect').value;
-        if (!columnId || !currentTaskList) return;
-        await fetch(`/api/columns/${columnId}/cards`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ tasklist_id: currentTaskList.id }),
-        });
-        currentTaskList = await fetch(`/api/tasklists/${currentTaskList.id}`).then(r => r.json());
-        refreshLinkProjectDisplay();
-        loadTaskLists();
-    });
-
-    document.getElementById('linkProjectUnlinkBtn').addEventListener('click', async () => {
-        if (!currentTaskList || !currentTaskList.card_id) return;
-        await fetch(`/api/cards/${currentTaskList.card_id}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ tasklist_id: null }),
-        });
-        currentTaskList = await fetch(`/api/tasklists/${currentTaskList.id}`).then(r => r.json());
-        refreshLinkProjectDisplay();
-        loadTaskLists();
-    });
-
-    async function openLinkModal(target) {
-        linkModalTarget = target;
-        document.getElementById('taskLinkModalSubtitle').textContent = target.title ? `— ${target.title}` : '';
-        await loadNotesForLinkCache();
-        document.getElementById('linkNoteSearch').value = '';
-        document.getElementById('linkNoteResults').innerHTML = '';
-        refreshLinkNoteDisplay();
-        document.getElementById('linkProjectBlock').classList.toggle('d-none', target.kind !== 'tasklist');
-        if (target.kind === 'tasklist') refreshLinkProjectDisplay();
-        document.querySelectorAll('#taskLinkModal [data-rank]').forEach(btn => {
-            btn.classList.toggle('active', target.kind === 'tasklist' && Number(btn.dataset.rank) === currentTaskList.rank);
-        });
-        const deadline = target.getDeadline();
-        document.getElementById('linkDeadlineInput').value = deadline ? deadline.date : '';
-
-        const recurring = !!(deadline && deadline.recurrence_enabled);
-        document.getElementById('linkRecurrenceFields').classList.toggle('d-none', !recurring);
-        document.getElementById('linkRecurrenceToggleBtn').classList.toggle('btn-accent', recurring);
-        document.getElementById('linkRecurrenceToggleBtn').classList.toggle('btn-outline-secondary', !recurring);
-
-        if (recurring) {
-            // A prévia (deadline.recurrence_enabled) não carrega a regra
-            // completa — busca o Event de verdade só quando precisa editar.
-            const full = await fetch(`/api/events/${deadline.event_id}`).then(r => r.ok ? r.json() : null);
-            if (full) {
-                document.getElementById('linkRecurrenceType').value = full.recurrence_type || 'interval';
-                document.getElementById('linkRecurrenceInterval').value = full.recurrence_interval || '';
-                document.querySelectorAll('#linkWeekdaysWrap input[type=checkbox]').forEach(cb => {
-                    cb.checked = (full.recurrence_weekdays || []).includes(parseInt(cb.value, 10));
-                });
-                document.getElementById('linkMonthdaysInput').value = (full.recurrence_monthdays || []).join(',');
-                document.getElementById('linkRecurrenceEnd').value = full.recurrence_end || '';
-                syncRecurrenceTypeVisibility(document.getElementById('linkRecurrenceType'),
-                    document.getElementById('linkRecurrenceInterval'), document.getElementById('linkWeekdaysWrap'),
-                    document.getElementById('linkMonthdaysInput'));
-            }
-        } else {
-            resetLinkRecurrenceFields();
-        }
-        linkModal.show();
-    }
-
-    async function saveLinkDeadline() {
-        if (!linkModalTarget) return;
-        const dateVal = document.getElementById('linkDeadlineInput').value;
-        const recurring = !document.getElementById('linkRecurrenceFields').classList.contains('d-none')
-            && document.getElementById('linkRecurrenceToggleBtn').classList.contains('btn-accent');
-        const deadline = buildDeadlinePayload(
-            dateVal, recurring,
-            document.getElementById('linkRecurrenceType'),
-            document.getElementById('linkRecurrenceInterval'),
-            Array.from(document.querySelectorAll('#linkWeekdaysWrap input[type=checkbox]')),
-            document.getElementById('linkMonthdaysInput'),
-            document.getElementById('linkRecurrenceEnd'),
-        );
-        await linkModalTarget.save(deadline);
-    }
-
-    document.getElementById('linkDeadlineInput').addEventListener('change', () => {
-        if (!document.getElementById('linkDeadlineInput').value) {
-            document.getElementById('linkRecurrenceToggleBtn').classList.remove('btn-accent');
-            document.getElementById('linkRecurrenceToggleBtn').classList.add('btn-outline-secondary');
-            resetLinkRecurrenceFields();
-            if (linkModalTarget) linkModalTarget.save(null);
-            return;
-        }
-        saveLinkDeadline();
-    });
-    document.getElementById('linkRecurrenceToggleBtn').addEventListener('click', () => {
-        document.getElementById('linkRecurrenceFields').classList.toggle('d-none');
-    });
-    document.getElementById('linkRecurrenceType').addEventListener('change', function () {
-        syncRecurrenceTypeVisibility(this, document.getElementById('linkRecurrenceInterval'),
-            document.getElementById('linkWeekdaysWrap'), document.getElementById('linkMonthdaysInput'));
-        // O botão de recorrência primeiro só expande/colapsa; ligar de
-        // verdade (btn-accent) acontece quando o usuário mexe em algum
-        // campo lá dentro com uma data já preenchida — senão "abrir
-        // avançado" já criaria uma recorrência vazia sem querer.
-        document.getElementById('linkRecurrenceToggleBtn').classList.add('btn-accent');
-        document.getElementById('linkRecurrenceToggleBtn').classList.remove('btn-outline-secondary');
-        if (document.getElementById('linkDeadlineInput').value) saveLinkDeadline();
-    });
-    ['linkRecurrenceInterval', 'linkMonthdaysInput', 'linkRecurrenceEnd'].forEach(id => {
-        document.getElementById(id).addEventListener('change', () => {
-            if (document.getElementById('linkDeadlineInput').value) saveLinkDeadline();
-        });
-    });
-    document.querySelectorAll('#linkWeekdaysWrap input[type=checkbox]').forEach(cb => {
-        cb.addEventListener('change', () => {
-            if (document.getElementById('linkDeadlineInput').value) saveLinkDeadline();
-        });
-    });
-    linkModalEl.addEventListener('hidden.bs.modal', () => { linkModalTarget = null; });
-
-    document.querySelectorAll('#taskLinkModal [data-rank]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            if (!linkModalTarget || linkModalTarget.kind !== 'tasklist') return;
-            await saveTaskListField({ rank: Number(btn.dataset.rank) });
-            document.querySelectorAll('#taskLinkModal [data-rank]').forEach(b => b.classList.toggle('active', b === btn));
-        });
-    });
-    document.getElementById('linkRankClearBtn').addEventListener('click', async () => {
-        if (!linkModalTarget || linkModalTarget.kind !== 'tasklist') return;
-        await saveTaskListField({ rank: null });
-        document.querySelectorAll('#taskLinkModal [data-rank]').forEach(b => b.classList.remove('active'));
-    });
-
+    // ---------- Vínculos: modal universal (templates/common/modals/link_modal.html).
+    // Prazo, prioridade, nota/pasta e projeto (card) moram lá agora;
+    // recorrência do prazo é editada no próprio evento (módulo Eventos).
     document.getElementById('taskListLinkBtn').addEventListener('click', () => {
-        openLinkModal({
-            kind: 'tasklist',
+        if (!currentTaskList) return;
+        const id = currentTaskList.id;
+        window.openLinkModal('tasklist', id, {
             title: currentTaskList.name,
-            getDeadline: () => currentTaskList.deadline,
-            save: (d) => saveTaskListField({ deadline: d }),
-            getNoteId: () => currentTaskList.notes_id,
-            saveNote: (id) => saveTaskListField({ notes_id: id }),
+            onChange: async () => {
+                currentTaskList = await fetch(`/api/tasklists/${id}`).then(r => r.json());
+                renderTaskListDetail();
+                loadTaskLists();
+            },
         });
     });
 
@@ -1280,41 +916,35 @@
         loadTaskLists();
     }
 
-    // Modal de confirmação sobra só pra excluir LISTA(S) inteira(s) (vão
-    // pra Lixeira, cascata: leva as tasks de cada uma junto) — apagar uma
-    // task solta não passa mais por aqui, ver wireTaskRow. Um id só ou
-    // vários (bulk) usam o mesmo fluxo.
+    // Único uso restante do modal: purgar (excluir permanentemente) uma
+    // lista já na Lixeira — ver tl-purge-btn em renderTrashedTaskLists.
     document.getElementById('confirmDeleteTaskBtn').addEventListener('click', async () => {
-        if (!pendingDelete || !pendingDelete.length) return;
-        if (pendingDelete.length === 1) {
-            await fetch(`/api/tasklists/${pendingDelete[0]}`, { method: 'DELETE' });
-        } else {
-            await fetch('/api/tasklists/bulk-delete', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ids: pendingDelete }),
-            });
-        }
-        if (currentTaskList && pendingDelete.includes(currentTaskList.id)) {
+        if (!pendingPurgeId) return;
+        await fetch(`/api/tasklists/${pendingPurgeId}`, { method: 'DELETE' });
+        pendingPurgeId = null;
+        deleteModal.hide();
+        loadTaskLists();
+    });
+
+    // Mover pra Lixeira é reversível — sem confirmação, mesmo padrão do
+    // delete de uma lista só (taskListDeleteBtn acima).
+    document.getElementById('tlBulkDeleteBtn').addEventListener('click', async () => {
+        const ids = [...selectedTlIds];
+        if (!ids.length) return;
+        await fetch('/api/tasklists/bulk-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids }),
+        });
+        if (currentTaskList && ids.includes(currentTaskList.id)) {
             currentTaskList = null;
             detailEl.classList.add('d-none');
             detailEl.classList.remove('d-flex');
             emptyStateEl.classList.remove('d-none');
             showMobileLists();
         }
-        pendingDelete = null;
-        deleteModal.hide();
-        if (tlSelectMode) exitTlSelectMode();
+        exitTlSelectMode();
         loadTaskLists();
-    });
-
-    document.getElementById('tlBulkDeleteBtn').addEventListener('click', () => {
-        const ids = [...selectedTlIds];
-        if (!ids.length) return;
-        pendingDelete = ids;
-        document.getElementById('deleteTaskModalMessage').textContent =
-            `Mover ${ids.length} lista(s) (e as tasks delas) pra Lixeira?`;
-        deleteModal.show();
     });
 
     // Deep-link (mesmo padrão de Notas/Eventos — ver search_bar.html):

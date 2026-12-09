@@ -10,3 +10,5 @@ from .graph import graph_bp
 from .cloud import cloud_bp
 from .settings import settings_bp
 from .profile import profile_bp
+
+from .links import links_bp

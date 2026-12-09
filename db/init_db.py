@@ -204,6 +204,40 @@ def _reset_task_project_schema(conn):
             conn.execute(text(f"DROP TABLE {table}"))
 
 
+def _migrate_notes_settings_keys_to_pt(conn):
+    # Namespace 'notes.*' era a única exceção ao padrão pt-BR do resto do
+    # app (eventos./tarefas./projetos./customizacao.) — alinhado agora pra
+    # 'notas.*', e os dois campos de lixeira renomeados pro mesmo sufixo
+    # usado por Tasks/Projects (lixeira_visibilidade/lixeira_retencao_dias),
+    # já que o sistema de lixeira das 3 abas virou o mesmo shape.
+    rename = {
+        'notes.folders_open_default': 'notas.folders_open_default',
+        'notes.preview_font_size':    'notas.preview_font_size',
+        'notes.preview_font_family':  'notas.preview_font_family',
+        'notes.default_open_mode':    'notas.default_open_mode',
+        'notes.default_sort':         'notas.default_sort',
+        'notes.render_accent':        'notas.render_accent',
+        'notes.toolbar_position':     'notas.toolbar_position',
+        'notes.trash_visibility':     'notas.lixeira_visibilidade',
+        'notes.trash_retention_days': 'notas.lixeira_retencao_dias',
+    }
+    for old_key, new_key in rename.items():
+        # settings.key é UNIQUE: se a chave nova já existir (ex: foi salva
+        # depois de algum boot parcial), o UPDATE estoura IntegrityError e
+        # o app nem abre. Nesse caso a nova vence e a velha só é apagada.
+        conn.execute(
+            text("DELETE FROM settings WHERE key = :old_key "
+                 "AND EXISTS (SELECT 1 FROM settings WHERE key = :new_key)"),
+            {"new_key": new_key, "old_key": old_key},
+        )
+        conn.execute(
+            text("UPDATE settings SET key = :new_key WHERE key = :old_key"),
+            {"new_key": new_key, "old_key": old_key},
+        )
+    # Setting removido (janela agora é sempre redimensionável, ver app.py).
+    conn.execute(text("DELETE FROM settings WHERE key = 'customizacao.redimensionavel'"))
+
+
 def _run_migrations():
     with engine.begin() as conn:
         _add_column_if_missing(conn, "notes", "folder_id",
@@ -240,6 +274,12 @@ def _run_migrations():
         _migrate_columns_drop_width(conn)
         _migrate_cards_drop_own_visuals(conn)
         _migrate_tasks_drop_links(conn)
+        _migrate_notes_settings_keys_to_pt(conn)
+        # Slot de nota aceita pasta também (ver routes/links.py). ON DELETE
+        # SET NULL declarado no próprio ADD COLUMN: apagar a pasta desvincula.
+        for table in ("events", "task_lists", "projects", "project_cards"):
+            _add_column_if_missing(conn, table, "note_folder_id",
+                                   "note_folder_id INTEGER REFERENCES note_folders(id) ON DELETE SET NULL")
     # Recria as tabelas dropadas/renomeadas acima com o schema atual do
     # model (create_all só cria tabelas que não existem, não mexe nas outras).
     Base.metadata.create_all(bind=engine)

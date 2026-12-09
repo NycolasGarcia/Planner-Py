@@ -54,7 +54,7 @@ def _get_lixeira(db):
 def _trash_retention_days(db):
     # 'none' = sem retenção, exclusão é sempre permanente na hora.
     # Qualquer outro valor (ou ausência de setting) cai no default de 7 dias.
-    row = db.query(Setting).filter(Setting.key == 'notes.trash_retention_days').one_or_none()
+    row = db.query(Setting).filter(Setting.key == 'notas.lixeira_retencao_dias').one_or_none()
     value = row.value if row else None
     if value == 'none':
         return None
@@ -314,6 +314,14 @@ def delete_note_folder(folder_id):
         db.execute(
             Note.__table__.update().where(Note.folder_id == folder_id).values(folder_id=None)
         )
+        # Pasta também pode estar no slot de nota de outros objetos (ver
+        # routes/links.py): mesmo cuidado, desvincula antes de apagar.
+        from models.event import Event
+        from models.task_list import TaskList
+        from models.project import Project
+        from models.project_card import Card
+        for model in (Event, TaskList, Project, Card):
+            db.execute(model.__table__.update().where(model.note_folder_id == folder_id).values(note_folder_id=None))
         db.delete(folder)
         db.commit()
         return '', 204

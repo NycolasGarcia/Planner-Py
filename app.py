@@ -1,9 +1,10 @@
+import os
 import webbrowser
 
 import webview
 
 from flask import Flask, render_template, redirect, url_for
-from routes import events_bp, tasks_bp, projects_bp, notes_bp, focus_bp, ranks_bp, graph_bp, cloud_bp, settings_bp, profile_bp
+from routes import events_bp, tasks_bp, projects_bp, notes_bp, focus_bp, ranks_bp, graph_bp, cloud_bp, settings_bp, profile_bp, links_bp
 from routes.settings import get_settings_dict
 from db.init_db import init_db
 
@@ -56,6 +57,7 @@ app.register_blueprint(graph_bp)
 app.register_blueprint(cloud_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(profile_bp)
+app.register_blueprint(links_bp)
 
 
 _app_booted = {'done': False}
@@ -69,10 +71,16 @@ def index():
     # devolveria pra mesma tela configurada em loop.
     if not _app_booted['done']:
         _app_booted['done'] = True
+        # Dev: PLANNER_START_PATH=/notes (ex.) abre o app direto numa rota, sem
+        # mexer no setting "Tela inicial" do banco. Só caminho interno.
+        start_path = os.environ.get('PLANNER_START_PATH', '')
+        if start_path.startswith('/') and not start_path.startswith('//'):
+            return redirect(start_path)
         endpoint = _START_PAGE_ENDPOINTS.get(get_settings_dict().get('customizacao.tela_inicial'))
         if endpoint:
             return redirect(url_for(endpoint))
     return render_template('index.html', active_page='index')
+
 
 
 if __name__ == '__main__':
@@ -88,7 +96,7 @@ if __name__ == '__main__':
         app,
         height=height,
         width=width,
-        resizable=settings.get('customizacao.redimensionavel', 'true') != 'false',
+        resizable=True,
         js_api=Api(),
     )
 

@@ -8,6 +8,7 @@ from models.task import Task
 from models.task_list import TaskList
 from models.event import Event
 from models.note import Note
+from models.note_folder import NoteFolder
 from models.settings import Setting
 from models.project_card import Card
 from models.project_column import Column
@@ -92,6 +93,7 @@ def _serialize_tasklist(tasklist, event=None, task_count=None, done_count=None, 
         'icon':        tasklist.icon,
         'is_pinned':   tasklist.is_pinned,
         'notes_id':    tasklist.notes_id,
+        'note_folder_id': tasklist.note_folder_id,
         'rank':        tasklist.rank,
         'deadline':    _serialize_deadline(event),
         'task_count':  task_count,
@@ -103,6 +105,8 @@ def _serialize_tasklist(tasklist, event=None, task_count=None, done_count=None, 
     }
     if db is not None:
         data['note_title'] = _find_related_note_title(db, tasklist)
+        folder = db.get(NoteFolder, tasklist.note_folder_id) if tasklist.note_folder_id else None
+        data['note_folder_name'] = folder.name if folder else None
         related_card = _find_related_card(db, tasklist)
         data['card_id'] = related_card['card_id'] if related_card else None
         data['column_id'] = related_card['column_id'] if related_card else None
@@ -165,9 +169,18 @@ def _delete_owned_event(db, tl):
     # continua existindo.
     if tl.event_id:
         event = db.get(Event, tl.event_id)
+        tl.event_id = None
+        # flush ANTES de apagar o Event: a FK (event_id -> events.id) em
+        # bancos antigos foi criada via ALTER TABLE sem ON DELETE SET NULL
+        # (só o model Python declara isso — não retroage em coluna já
+        # existente), e sem relationship() ORM entre os dois lados o
+        # SQLAlchemy não garante sozinho que esse UPDATE saia antes do
+        # DELETE. Sem o flush aqui, apagar o Event estoura
+        # IntegrityError (FOREIGN KEY constraint failed) enquanto essa
+        # linha ainda aponta pra ele.
+        db.flush()
         if event:
             db.delete(event)
-        tl.event_id = None
 
 
 def _apply_tasklist_fields(db, tl, data):
@@ -198,8 +211,15 @@ def _apply_tasklist_fields(db, tl, data):
         tl.is_pinned = bool(data['is_pinned'])
     if 'rank' in data:
         tl.rank = data['rank']
+        # Card e lista vinculados têm UMA prioridade só (ver routes/links.py)
+        card = db.execute(select(Card).where(Card.tasklist_id == tl.id)).scalar_one_or_none()
+        if card:
+            card.rank = tl.rank
     if 'notes_id' in data:
+        # slot de nota é nota OU pasta (ver routes/links.py)
         tl.notes_id = data['notes_id']
+        if data['notes_id']:
+            tl.note_folder_id = None
     if 'deadline' in data:
         _apply_deadline(db, tl, data['deadline'])
     tl.updated_at = datetime.utcnow()

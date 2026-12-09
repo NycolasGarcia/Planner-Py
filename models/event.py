@@ -37,6 +37,14 @@ class Event(Base):
 
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
 
+    # Slot de nota aceita nota OU pasta (nunca os dois): setar um zera o
+
+    # outro (ver routes/links.py). Pasta é dinâmica: valem as notas que
+
+    # estiverem nela no momento.
+
+    note_folder_id = Column(Integer, ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True)
+
     # Event nunca referencia quem o usa como prazo — é sempre o outro lado
     # (Task/TaskList/Project.event_id) que aponta pra cá, mesmo padrão de
     # Note. Um Event "prazo" sem ninguém apontando pra ele é lixo (a rota

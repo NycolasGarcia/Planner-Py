@@ -342,7 +342,7 @@
                     <small class="text-muted d-block mt-1">
                         Colunas e cards continuam intactos enquanto o projeto está na lixeira — só a exclusão
                         permanente (ou o fim do prazo de retenção) apaga tudo de vez. Cards com tasklist
-                        vinculada não levam a lista junto: ela sobrevive sozinha, só perde o vínculo.
+                        vinculada levam a lista junto (pra Lixeira de Tasks, com o prazo dela).
                     </small>
                 </div>
             </div>
@@ -434,12 +434,12 @@
                         <div class="fw-semibold">Abrir pastas expandidas</div>
                         <small class="text-muted">Pastas já aparecem abertas ao entrar em Notas</small>
                     </div>
-                    <input type="checkbox" class="form-check-input" data-setting="notes.folders_open_default">
+                    <input type="checkbox" class="form-check-input" data-setting="notas.folders_open_default">
                 </div>
 
                 <div class="col-md-6">
                     <label class="form-label">Ordenação padrão</label>
-                    <select class="form-select" data-setting="notes.default_sort">
+                    <select class="form-select" data-setting="notas.default_sort">
                         <option value="order-asc">Criação ↑</option>
                         <option value="order-desc">Criação ↓</option>
                         <option value="alpha-asc">A → Z</option>
@@ -452,7 +452,7 @@
 
                 <div class="col-md-6">
                     <label class="form-label">Abrir nota em modo</label>
-                    <select class="form-select" data-setting="notes.default_open_mode">
+                    <select class="form-select" data-setting="notas.default_open_mode">
                         <option value="edit">Edição</option>
                         <option value="preview">Preview</option>
                     </select>
@@ -460,7 +460,7 @@
 
                 <div class="col-md-6">
                     <label class="form-label">Posição da toolbar</label>
-                    <select class="form-select" data-setting="notes.toolbar_position">
+                    <select class="form-select" data-setting="notas.toolbar_position">
                         <option value="auto">Auto</option>
                         <option value="top">Topo</option>
                         <option value="bottom">Baixo</option>
@@ -469,7 +469,7 @@
 
                 <div class="col-md-6">
                     <label class="form-label">Cor de destaque do render</label>
-                    <select class="form-select" data-setting="notes.render_accent">
+                    <select class="form-select" data-setting="notas.render_accent">
                         <option value="secondary">Secundária (padrão atual)</option>
                         <option value="primary">Cor Principal do sistema</option>
                         <option value="note">Cor da própria nota</option>
@@ -479,7 +479,7 @@
 
                 <div class="col-md-6">
                     <label class="form-label">Fonte do preview</label>
-                    <select class="form-select" data-setting="notes.preview_font_family">
+                    <select class="form-select" data-setting="notas.preview_font_family">
                         <option value="default">Padrão</option>
                         <option value="monospace">Monoespaçada</option>
                         <option value="serif">Serifada</option>
@@ -489,14 +489,14 @@
                 <div class="col-md-6">
                     <label class="form-label">Tamanho da fonte do preview</label>
                     <input type="number" class="form-control" min="10" max="32"
-                           data-setting="notes.preview_font_size">
+                           data-setting="notas.preview_font_size">
                 </div>
 
                 <div class="col-12"><hr></div>
 
                 <div class="col-md-6">
                     <label class="form-label">Visibilidade da lixeira</label>
-                    <select class="form-select" data-setting="notes.trash_visibility">
+                    <select class="form-select" data-setting="notas.lixeira_visibilidade">
                         <option value="never">Nunca visível</option>
                         <option value="if-has-items">Visível apenas se houver algum excluído</option>
                         <option value="always">Sempre visível</option>
@@ -505,7 +505,7 @@
 
                 <div class="col-md-6">
                     <label class="form-label">Dias na lixeira</label>
-                    <select class="form-select" data-setting="notes.trash_retention_days">
+                    <select class="form-select" data-setting="notas.lixeira_retencao_dias">
                         <option value="none">Nenhum — exclui permanentemente</option>
                         <option value="7">7 dias</option>
                     </select>

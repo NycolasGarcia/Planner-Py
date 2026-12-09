@@ -11,6 +11,60 @@
 <script src="{{ url_for('static', filename='highlight/highlight.min.js') }}"></script>
 <script src="{{ url_for('static', filename='easymde/easymde.min.js') }}"></script>
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
+<style>
+    /* ── Visão de pasta: grade de QUADRADOS ──────────────────────────
+       aspect-ratio sozinho perde pro conteúdo (item de grid cresce pra
+       caber o texto): min-height 0 + overflow hidden mantém o quadrado. */
+    .folder-notes-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+        gap: .75rem;
+    }
+    .folder-note-card, .folder-note-new {
+        aspect-ratio: 1 / 1;
+        border-radius: .6rem;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .folder-note-card {
+        border: 1px solid var(--bs-border-color);
+        border-top-width: .35rem;
+        background: var(--bs-body-bg);
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        padding: .7rem;
+        cursor: grab;
+        transition: transform .12s ease, box-shadow .12s ease;
+    }
+    .folder-note-card:hover { transform: translateY(-.1rem); box-shadow: 0 .4rem 1rem rgba(0, 0, 0, .25); }
+    .folder-note-card.sortable-chosen { cursor: grabbing; }
+    .folder-note-card.sortable-ghost { opacity: .35; }
+    .folder-note-open {
+        all: unset;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    .folder-note-open:focus-visible { outline: .15rem solid var(--app-accent); outline-offset: .15rem; border-radius: .25rem; }
+    .folder-note-title { font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .folder-note-preview { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+    .folder-note-actions { display: flex; gap: .25rem; }
+    .folder-note-actions .btn { padding: .1rem .35rem; line-height: 1.2; }
+    .folder-note-new {
+        border: 2px dashed var(--bs-border-color);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem;
+        color: var(--bs-secondary-color);
+        background: transparent;
+    }
+    .folder-note-new:hover { color: var(--app-accent); border-color: var(--app-accent); }
+    .folder-note-new i { font-size: 1.6rem; }
+    .folder-row-actions .btn { padding: .1rem .4rem; }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -31,47 +85,7 @@
     </div>
 </div>
 
-<!-- Modal de pasta (criar/editar) -->
-<div class="modal fade" id="folderModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="folderModalTitle">Nova pasta</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body d-flex flex-column gap-3">
-                <div class="d-flex gap-2">
-                    <!-- Sem data-bs-toggle declarativo de propósito — igual
-                         o folderIconTrigger, precisa do fix manual de
-                         empilhamento (ver bloco de modal-dentro-de-modal). -->
-                    <button class="btn btn-outline-secondary flex-shrink-0" type="button" id="folderColorBtn"
-                            data-target-input="#folderColorValue" title="Escolher cor">
-                        <span class="rounded-circle d-inline-block bg-accent" id="folderColorDot"
-                              style="width:14px;height:14px;"></span>
-                    </button>
-                    <input type="hidden" id="folderColorValue">
-                    <input type="text" class="form-control" placeholder="Nome da pasta" id="folderNameInput">
-                    <button class="btn btn-outline-secondary flex-shrink-0" type="button"
-                            id="folderIconTrigger" data-target-input="#folderIconValue" title="Escolher ícone">
-                        <i class="bi bi-folder" id="folderIconPreview"></i>
-                    </button>
-                    <input type="hidden" id="folderIconValue">
-                </div>
-            </div>
-            <div class="modal-footer d-flex justify-content-between">
-                <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-outline-danger d-none" id="folderDeleteBtn">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                    <button class="btn btn-sm btn-outline-success" type="button" id="folderPinBtn" title="Fixar pasta">
-                        <i class="bi bi-pin"></i>
-                    </button>
-                </div>
-                <button class="btn btn-sm btn-primary" id="folderSaveBtn">Salvar</button>
-            </div>
-        </div>
-    </div>
-</div>
+
 
 <div class="row g-3 h-100" id="notesRoot">
 
@@ -178,6 +192,7 @@
             </div>
 
             <div id="lixeiraSection" class="d-none mt-3">
+                <span class="text-secondary small"><i class="bi bi-trash"></i> Lixeira</span>
                 <div class="mt-2" id="lixeiraList"></div>
             </div>
 
@@ -243,7 +258,7 @@
 
                     <!-- Vínculos -->
                     <button class="btn btn-sm btn-outline-info flex-shrink-0" type="button"
-                            id="noteLinkBtn" title="Vincular a outro objeto" disabled>
+                            id="noteLinkBtn" title="Vínculos (pasta, eventos, listas, projetos)">
                         <i class="bi bi-bezier2"></i>
                     </button>
 
@@ -281,6 +296,49 @@
 
         </div>
 
+        <!-- Visão de pasta: 2 cliques numa pasta (ou /notes?folder=<id>).
+             Cabeçalho edita a pasta direto (sem modal); no lugar do editor,
+             um card quadrado por nota. -->
+        <div id="folderView" class="d-none flex-column flex-grow-1" style="min-height: 0;">
+            <div class="flex-shrink-0 mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button class="btn btn-sm btn-outline-secondary flex-shrink-0 d-lg-none" type="button" id="fvBackBtn" title="Voltar pra lista" aria-label="Voltar pra lista">
+                        <i class="bi bi-arrow-left"></i>
+                    </button>
+                    <i class="bi bi-folder2-open fs-4 flex-shrink-0" id="fvHeaderIcon" aria-hidden="true"></i>
+                    <input type="text" class="form-control border-0 fw-bold flex-grow-1" style="font-size: 1.25rem;"
+                           id="fvNameInput" aria-label="Nome da pasta" placeholder="Nome da pasta">
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+                    <button class="btn btn-sm btn-outline-secondary flex-shrink-0" type="button" title="Cor da pasta" aria-label="Cor da pasta"
+                            data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#fvColorValue">
+                        <span class="rounded-circle d-inline-block bg-accent" id="fvColorDot" style="width: .9rem; height: .9rem;"></span>
+                    </button>
+                    <input type="hidden" id="fvColorValue">
+                    <button class="btn btn-sm btn-outline-accent flex-shrink-0" type="button" title="Ícone da pasta" aria-label="Ícone da pasta"
+                            data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#fvIconValue">
+                        <i class="bi bi-folder" id="fvIconPreview"></i>
+                    </button>
+                    <input type="hidden" id="fvIconValue">
+                    <button class="btn btn-sm btn-outline-info flex-shrink-0" type="button" id="fvLinkBtn" title="Vínculos (notas, eventos, listas, projetos)" aria-label="Vínculos">
+                        <i class="bi bi-bezier2"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-success flex-shrink-0" type="button" id="fvPinBtn" title="Fixar pasta" aria-label="Fixar pasta">
+                        <i class="bi bi-pin"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger flex-shrink-0 ms-auto" type="button" id="fvDeleteBtn" title="Excluir pasta (as notas ficam sem pasta)" aria-label="Excluir pasta">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="small text-muted mb-2 flex-shrink-0" id="fvMeta"></div>
+            <input type="search" class="form-control form-control-sm mb-3 flex-shrink-0" id="fvSearch" placeholder="Buscar nesta pasta..." aria-label="Buscar nesta pasta">
+            <div class="flex-grow-1 overflow-auto pb-2">
+                <div class="folder-notes-grid" id="fvGrid"></div>
+            </div>
+            <p class="small text-muted mt-2 mb-0 flex-shrink-0"><i class="bi bi-arrows-move"></i> Arraste pra reordenar. "Nova nota" fica sempre primeiro e as fixadas na frente.</p>
+        </div>
+
     </section>
 </div>
 
@@ -311,7 +369,7 @@
     let selectedIds   = new Set();
     let pendingDelete = null;
     let allNotes      = [];
-    const [_defaultSortBy, _defaultSortDir] = (window.__settings?.['notes.default_sort'] || 'order-asc').split('-');
+    const [_defaultSortBy, _defaultSortDir] = (window.__settings?.['notas.default_sort'] || 'order-asc').split('-');
     let sortBy        = _defaultSortBy;
     let sortDir        = _defaultSortDir || 'asc';
     let isDirty       = false;
@@ -319,10 +377,7 @@
     let allFolders          = [];
     let lixeiraId           = null;
     let expandedFolderIds   = new Set();
-    let editingFolderId     = null;
-    let folderColor         = null;
-    let folderIsPinned      = false;
-    let _folderModalReopenAfterChild = false;
+    let viewFolderId        = null;   // pasta aberta na Visão de pasta
 
     const SETTINGS = window.__settings || {};
 
@@ -331,7 +386,7 @@
     mermaid.initialize({ startOnLoad: false, theme: 'dark' });
 
     function postProcessPreview(container) {
-        const accentMode = SETTINGS['notes.render_accent'] || 'secondary';
+        const accentMode = SETTINGS['notas.render_accent'] || 'secondary';
         // accentMode 'primary' = "Cor Principal do sistema" no dropdown de
         // Settings — é o pseudo-color accent, não o azul literal do
         // Bootstrap (mesma distinção do resto do Patch C).
@@ -701,10 +756,17 @@
             : '';
         // Lixeira é protegida: sem lápis de edição (não pode renomear/reicone
         // a pasta de sistema — só chega lá via "Excluir" numa nota).
+        // Atalhos na própria linha: nova nota dentro da pasta e fixar.
+        // Editar nome/cor/ícone é no cabeçalho da Visão de pasta (2 cliques).
         const editBtn = folder.is_system ? '' : `
-                        <button type="button" class="btn btn-${color} flex-shrink-0" data-folder-edit="${folder.id}" title="Editar pasta">
-                            <i class="bi bi-pencil-fill"></i>
-                        </button>`;
+                        <div class="folder-row-actions d-flex align-items-center gap-1 flex-shrink-0">
+                            <button type="button" class="btn btn-sm btn-${color}" data-folder-newnote="${folder.id}" title="Nova nota nesta pasta" aria-label="Nova nota nesta pasta">
+                                <i class="bi bi-plus-lg"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-${color}" data-folder-pin="${folder.id}" title="${folder.is_pinned ? 'Desafixar pasta' : 'Fixar pasta'}" aria-label="Fixar pasta">
+                                <i class="bi ${folder.is_pinned ? 'bi-pin-fill' : 'bi-pin'}"></i>
+                            </button>
+                        </div>`;
         return `<div class="mb-2" data-folder-id="${folder.id}">
                     <div class="btn btn-${color} shadow-sm rounded-3 w-100 p-2 d-flex align-items-stretch gap-2 text-start overflow-hidden">
                         <div class="flex-grow-1 d-flex align-items-center gap-2 overflow-hidden" style="cursor:pointer; min-width:0;"
@@ -721,20 +783,83 @@
                 </div>`;
     }
 
-    function wireFolderControls() {
-        document.querySelectorAll('[data-folder-toggle]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const id = parseInt(btn.dataset.folderToggle);
-                if (expandedFolderIds.has(id)) expandedFolderIds.delete(id); else expandedFolderIds.add(id);
-                renderSidebar();
+    // Linha reduzida (igual Tasks/Projects) — item na lixeira não abre pra
+    // edição, só restaura ou apaga de vez. Sem cor (outline-${color} some
+    // junto com a nota da lista principal), só o ícone pra reconhecer.
+    function trashedNoteRowHtml(note) {
+        const icon = note.icon || 'bi-file-text';
+        return `<div class="d-flex align-items-center gap-2 border rounded p-2 mb-2" data-id="${note.id}">
+                    <i class="${escHtml(icon)} text-muted flex-shrink-0"></i>
+                    <span class="flex-grow-1 text-truncate small text-muted text-decoration-line-through">${escHtml(note.title)}</span>
+                    <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0" data-restore-note="${note.id}" title="Restaurar">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" data-purge-note="${note.id}" title="Excluir permanentemente">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>`;
+    }
+
+    function renderTrashedNotes(trashed) {
+        const visibility = SETTINGS['notas.lixeira_visibilidade'] || 'if-has-items';
+        const shouldShow = visibility === 'always' || (visibility === 'if-has-items' && trashed.length > 0);
+        const list = document.getElementById('lixeiraList');
+        list.innerHTML = shouldShow ? trashed.map(trashedNoteRowHtml).join('') : '';
+        document.getElementById('lixeiraSection').classList.toggle('d-none', !shouldShow);
+
+        list.querySelectorAll('[data-restore-note]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                // Restaurar sempre solta a nota na raiz (sem pasta) — a
+                // Lixeira não guarda qual era a pasta original (mesmo
+                // comportamento de antes, só mudou a lista que chama isso).
+                await fetch('/api/notes/' + btn.dataset.restoreNote, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ folder_id: null }),
+                });
+                loadNotes();
             });
         });
-        document.querySelectorAll('[data-folder-edit]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        list.querySelectorAll('[data-purge-note]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const note = trashed.find(n => String(n.id) === btn.dataset.purgeNote);
+                openDeleteModal(
+                    `Excluir "${note.title}" permanentemente? Essa ação não pode ser desfeita.`,
+                    async () => {
+                        await fetch('/api/notes/' + btn.dataset.purgeNote, { method: 'DELETE' });
+                        loadNotes();
+                    }
+                );
+            });
+        });
+    }
+
+    let _folderClickTimer = null;
+    function wireFolderControls() {
+        document.querySelectorAll('[data-folder-toggle]').forEach(btn => {
+            const id = parseInt(btn.dataset.folderToggle);
+            btn.addEventListener('click', (ev) => {
+                // 1 clique abre/fecha; 2 cliques abre a Visão de pasta (a
+                // Lixeira não tem visão própria). O atraso separa os dois.
+                clearTimeout(_folderClickTimer);
+                if (ev.detail >= 2) {
+                    if (id !== lixeiraId) openFolderView(id);
+                    return;
+                }
+                _folderClickTimer = setTimeout(() => {
+                    if (expandedFolderIds.has(id)) expandedFolderIds.delete(id); else expandedFolderIds.add(id);
+                    renderSidebar();
+                }, 220);
+            });
+        });
+        document.querySelectorAll('[data-folder-newnote]').forEach(btn => {
+            btn.addEventListener('click', (e) => { e.stopPropagation(); createNoteInFolder(parseInt(btn.dataset.folderNewnote)); });
+        });
+        document.querySelectorAll('[data-folder-pin]').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                const id = parseInt(btn.dataset.folderEdit);
-                const folder = allFolders.find(f => f.id === id);
-                if (folder) openFolderModal(folder);
+                const folder = allFolders.find(f => f.id === parseInt(btn.dataset.folderPin));
+                if (folder) await saveFolderField(folder.id, { is_pinned: !folder.is_pinned });
             });
         });
     }
@@ -809,20 +934,14 @@
         document.getElementById('othersSection').classList.toggle('d-none', !othersHtml);
 
         // ── Lixeira ──────────────────────────────────────────────────────
+        // Igual Tasks/Projects: lista plana, sem accordion de pasta — a
+        // pasta de sistema continua existindo por baixo (storage), só não
+        // é mais renderizada com o mesmo componente das pastas normais.
         const lixeira = allFolders.find(f => f.is_system);
-        let lixeiraHtml = '';
-        if (lixeira) {
-            const trashNotes = sortNotes(notesByFolder.get(lixeira.id) || [])
-                .filter(n => noteMatchesQuery(n, q));
-            const visibility = SETTINGS['notes.trash_visibility'] || 'if-has-items';
-            const shouldShow = visibility === 'always'
-                || (visibility === 'if-has-items' && trashNotes.length > 0);
-            if (shouldShow) {
-                lixeiraHtml = folderBlockHtml(lixeira, trashNotes, expandedFolderIds.has(lixeira.id));
-            }
-        }
-        document.getElementById('lixeiraList').innerHTML = lixeiraHtml;
-        document.getElementById('lixeiraSection').classList.toggle('d-none', !lixeiraHtml);
+        const trashNotes = lixeira
+            ? sortNotes(notesByFolder.get(lixeira.id) || []).filter(n => noteMatchesQuery(n, q))
+            : [];
+        renderTrashedNotes(trashNotes);
 
         wireNoteCardClicks();
         wireFolderControls();
@@ -1006,7 +1125,7 @@
     async function loadFolders() {
         allFolders = await fetch('/api/note-folders').then(r => r.json());
         lixeiraId  = allFolders.find(f => f.is_system)?.id ?? null;
-        const openByDefault = SETTINGS['notes.folders_open_default'] === 'true';
+        const openByDefault = SETTINGS['notas.folders_open_default'] === 'true';
         allFolders.forEach(f => {
             // Só decide o estado inicial (aberta/fechada) na primeira vez que
             // a pasta aparece nesta sessão — depois disso, respeita o toggle
@@ -1017,30 +1136,6 @@
             }
         });
         renderSidebar();
-    }
-
-    const _folderModal = new bootstrap.Modal(document.getElementById('folderModal'));
-
-    function applyFolderPinIcon() {
-        document.getElementById('folderPinBtn').querySelector('i').className =
-            folderIsPinned ? 'bi bi-pin-fill' : 'bi bi-pin';
-    }
-
-    function openFolderModal(folder) {
-        editingFolderId = folder ? folder.id : null;
-        folderColor     = folder && COLORS.includes(folder.color) ? folder.color : null;
-        folderIsPinned  = !!(folder && folder.is_pinned);
-
-        document.getElementById('folderModalTitle').textContent      = folder ? 'Editar pasta' : 'Nova pasta';
-        document.getElementById('folderNameInput').value              = folder ? folder.name : '';
-        document.getElementById('folderIconValue').value              = folder ? (folder.icon || '') : '';
-        document.getElementById('folderIconPreview').className       = (folder && folder.icon) || 'bi bi-folder';
-        document.getElementById('folderColorValue').value             = folderColor || '';
-        document.getElementById('folderColorDot').className           = `rounded-circle d-inline-block bg-${colorOrAccent(folderColor)}`;
-        document.getElementById('folderDeleteBtn').classList.toggle('d-none', !folder);
-        applyFolderPinIcon();
-
-        _folderModal.show();
     }
 
     // ── Mestre-detalhe no mobile ─────────────────────────────────────────
@@ -1087,6 +1182,7 @@
         applyColorDot(currentColor);
         applyPinIcon();
 
+        hideFolderView();
         document.getElementById('noteEmptyState').classList.add('d-none');
         document.getElementById('noteEditor').classList.remove('d-none');
         showMobileEditor();
@@ -1095,7 +1191,7 @@
         // Entrar em preview aqui passa pelo MESMO MutationObserver que cobre
         // toolbar/Ctrl+P (ver perto da criação do easyMDE) — já cuida do
         // blur e do re-render forçado do mermaid, um lugar só pros 3 casos.
-        const wantPreview = SETTINGS['notes.default_open_mode'] === 'preview';
+        const wantPreview = SETTINGS['notas.default_open_mode'] === 'preview';
         if (wantPreview !== easyMDE.isPreviewActive()) {
             EasyMDE.togglePreview(easyMDE);
         }
@@ -1196,10 +1292,14 @@
         applyColorDot(currentColor);
         applyPinIcon();
 
+        hideFolderView();
         document.getElementById('noteEmptyState').classList.add('d-none');
         document.getElementById('noteEditor').classList.remove('d-none');
         showMobileEditor();
         easyMDE.codemirror.refresh();
+        // Nota recém-criada sempre abre em edição (notas.default_open_mode
+        // vale só pra abrir notas que já existem).
+        if (easyMDE.isPreviewActive()) EasyMDE.togglePreview(easyMDE);
         document.getElementById('noteTitleInput').focus();
     });
 
@@ -1213,15 +1313,36 @@
     // Permanente quando a nota já está na Lixeira (2º delete) ou quando a
     // retenção está configurada como "nenhum" (Lixeira efetivamente off).
     function isPermanentDelete(folderId) {
-        return folderId === lixeiraId || SETTINGS['notes.trash_retention_days'] === 'none';
+        return folderId === lixeiraId || SETTINGS['notas.lixeira_retencao_dias'] === 'none';
     }
 
+    // Modal de vínculo universal (templates/common/modals/link_modal.html).
+    // Nota nova ainda sem id: salva antes, pra ter o que vincular.
+    document.getElementById('noteLinkBtn').addEventListener('click', async () => {
+        if (!currentNoteId) {
+            await saveNote();
+            if (!currentNoteId) return;
+        }
+        window.openLinkModal('note', currentNoteId, {
+            title: document.getElementById('noteTitleInput').value,
+            onChange: async () => {
+                await loadFolders(); await loadNotes();
+                // a pasta pode ter mudado pelo modal (seção "Pasta da nota")
+                const n = allNotes.find(x => x.id === currentNoteId);
+                if (n) currentFolderId = n.folder_id ?? null;
+            },
+        });
+    });
+
+    // Mover pra Lixeira é reversível (restaurar é 1 clique) — só pede
+    // confirmação quando é de fato permanente (já na Lixeira, ou retenção
+    // "nenhum").
     document.getElementById('noteDeleteBtn').addEventListener('click', () => {
-        const permanent = isPermanentDelete(currentFolderId);
-        openDeleteModal(
-            permanent ? 'Excluir permanentemente esta nota? Essa ação não pode ser desfeita.' : 'Mover esta nota para a Lixeira?',
-            deleteNote
-        );
+        if (isPermanentDelete(currentFolderId)) {
+            openDeleteModal('Excluir permanentemente esta nota? Essa ação não pode ser desfeita.', deleteNote);
+        } else {
+            deleteNote();
+        }
     });
 
     async function downloadNote() {
@@ -1252,10 +1373,11 @@
         const ids = [...selectedIds];
         if (!ids.length) return;
         const permanent = ids.every(id => isPermanentDelete(allNotes.find(n => n.id === id)?.folder_id));
-        openDeleteModal(
-            permanent ? `Excluir ${ids.length} nota(s) permanentemente? Essa ação não pode ser desfeita.` : `Mover ${ids.length} nota(s) para a Lixeira?`,
-            () => doBulkDelete(ids)
-        );
+        if (permanent) {
+            openDeleteModal(`Excluir ${ids.length} nota(s) permanentemente? Essa ação não pode ser desfeita.`, () => doBulkDelete(ids));
+        } else {
+            doBulkDelete(ids);
+        }
     });
 
     async function bulkDownload() {
@@ -1322,10 +1444,6 @@
         }
     });
 
-    document.getElementById('folderIconValue').addEventListener('change', function () {
-        if (this.value) document.getElementById('folderIconPreview').className = this.value;
-    });
-
     document.getElementById('bulkIconValue').addEventListener('change', async function () {
         if (!this.value) return;
         const ids = [...selectedIds];
@@ -1387,81 +1505,18 @@
         await loadNotes();
     });
 
-    document.getElementById('folderColorValue').addEventListener('change', function () {
-        folderColor = this.value || null;
-        document.getElementById('folderColorDot').className = `rounded-circle d-inline-block bg-${colorOrAccent(folderColor)}`;
-    });
-
-    document.getElementById('newFolderBtn').addEventListener('click', () => openFolderModal(null));
-
-    document.getElementById('folderPinBtn').addEventListener('click', () => {
-        folderIsPinned = !folderIsPinned;
-        applyFolderPinIcon();
-    });
-
-    document.getElementById('folderSaveBtn').addEventListener('click', async () => {
-        const name = document.getElementById('folderNameInput').value.trim();
-        if (!name) return;
-        const payload = {
-            name,
-            color: folderColor,
-            icon:  document.getElementById('folderIconValue').value || null,
-            is_pinned: folderIsPinned,
-        };
-        if (editingFolderId) {
-            await fetch('/api/note-folders/' + editingFolderId, {
-                method:  'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify(payload),
-            });
-        } else {
-            await fetch('/api/note-folders', {
-                method:  'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify(payload),
-            });
-        }
-        _folderModal.hide();
+    // Nova pasta: cria e já abre a Visão de pasta com o nome selecionado
+    // pra renomear (sem modal, igual criar projeto/lista).
+    document.getElementById('newFolderBtn').addEventListener('click', async () => {
+        await saveIfDirty();
+        const folder = await fetch('/api/note-folders', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Nova pasta' }),
+        }).then(r => r.json());
         await loadFolders();
+        await openFolderView(folder.id);   // antes do focus: render não sobrescreve input focado
+        const input = document.getElementById('fvNameInput');
+        input.focus(); input.select();
     });
-
-    document.getElementById('folderDeleteBtn').addEventListener('click', () => {
-        const id = editingFolderId;
-        _folderModal.hide();
-        openDeleteModal('Excluir esta pasta? As notas dentro dela não serão apagadas.', async () => {
-            await fetch('/api/note-folders/' + id, { method: 'DELETE' });
-            expandedFolderIds.delete(id);
-            await loadFolders();
-            await loadNotes();
-        });
-    });
-
-    // Bootstrap 5 não suporta modal-dentro-de-modal via data-bs-toggle
-    // declarativo — abrir um modal filho por cima do folderModal quebraria
-    // os dois ao confirmar. Troca manual: esconde o folderModal antes, abre
-    // o filho (passando o trigger como relatedTarget, pro filho achar
-    // data-target-input igual faria via data-bs-toggle normal), e reabre o
-    // folderModal quando o filho fechar — só se foi essa a origem. Usado
-    // tanto pelo icon picker quanto pelo color picker da pasta.
-    function openChildOverFolderModal(childModalEl, triggerEl) {
-        _folderModalReopenAfterChild = true;
-        _folderModal.hide();
-        bootstrap.Modal.getOrCreateInstance(childModalEl).show(triggerEl);
-    }
-    function reopenFolderModalIfPending() {
-        if (_folderModalReopenAfterChild) {
-            _folderModalReopenAfterChild = false;
-            _folderModal.show();
-        }
-    }
-    document.getElementById('folderIconTrigger').addEventListener('click', () => {
-        openChildOverFolderModal(document.getElementById('iconPickerModal'), document.getElementById('folderIconTrigger'));
-    });
-    document.getElementById('folderColorBtn').addEventListener('click', () => {
-        openChildOverFolderModal(document.getElementById('colorPickerModal'), document.getElementById('folderColorBtn'));
-    });
-    document.getElementById('iconPickerModal').addEventListener('hidden.bs.modal', reopenFolderModalIfPending);
-    document.getElementById('colorPickerModal').addEventListener('hidden.bs.modal', reopenFolderModalIfPending);
 
     document.getElementById('noteSearch').addEventListener('input', applyFilter);
 
@@ -1525,8 +1580,8 @@
     });
 
     // ── Init ──────────────────────────────────────────────────────────────
-    const previewFontSize   = SETTINGS['notes.preview_font_size'];
-    const previewFontFamily = SETTINGS['notes.preview_font_family'];
+    const previewFontSize   = SETTINGS['notas.preview_font_size'];
+    const previewFontFamily = SETTINGS['notas.preview_font_family'];
     if (previewFontSize) {
         document.getElementById('noteEditorWrap').style.setProperty('--notes-preview-font-size', previewFontSize + 'px');
     }
@@ -1536,7 +1591,7 @@
 
     // 'top'/'bottom' força a classe pra sempre; 'auto' segue a largura da
     // tela ao vivo (matchMedia reage a resize/rotação, não só no load).
-    const toolbarPosition = SETTINGS['notes.toolbar_position'] || 'auto';
+    const toolbarPosition = SETTINGS['notas.toolbar_position'] || 'auto';
     const noteEditorWrapEl = document.getElementById('noteEditorWrap');
     const mobileMq = window.matchMedia('(max-width: 991.98px)');
     if (toolbarPosition === 'bottom') {
@@ -1617,6 +1672,213 @@
         });
     }
 
+    // ── Visão de pasta ───────────────────────────────────────────────────
+    // 2 cliques numa pasta (ou /notes?folder=<id>, destino dos links de
+    // pasta do resto do app). Cabeçalho edita a pasta direto; a grade tem
+    // um card quadrado por nota. Nota sem cor segue a Cor Principal.
+    let _fvSortable = null;
+    let _fvJustDragged = false;
+
+    function hideFolderView() {
+        viewFolderId = null;
+        document.getElementById('folderView').classList.add('d-none');
+        document.getElementById('folderView').classList.remove('d-flex');
+    }
+
+    async function openFolderView(id) {
+        const folder = allFolders.find(f => f.id === id);
+        if (!folder || folder.is_system) return;
+        await saveIfDirty();
+        viewFolderId = id;
+        currentNoteId = null;
+        document.getElementById('noteEditor').classList.add('d-none');
+        document.getElementById('noteEmptyState').classList.add('d-none');
+        const fv = document.getElementById('folderView');
+        fv.classList.remove('d-none');
+        fv.classList.add('d-flex');
+        document.getElementById('fvSearch').value = '';
+        showMobileEditor();
+        renderFolderView();
+    }
+
+    async function saveFolderField(id, patch) {
+        await fetch('/api/note-folders/' + id, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+        });
+        await loadFolders();
+        if (viewFolderId === id) renderFolderView();
+    }
+
+    async function createNoteInFolder(folderId) {
+        await saveIfDirty();
+        const note = await fetch('/api/notes', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: 'Nova nota', folder_id: folderId }),
+        }).then(r => r.json());
+        expandedFolderIds.add(folderId);
+        await loadNotes();
+        openNote(note);
+        // nota recém-criada sempre em edição, com o título pronto pra trocar
+        if (easyMDE.isPreviewActive()) EasyMDE.togglePreview(easyMDE);
+        const t = document.getElementById('noteTitleInput');
+        t.focus(); t.select();
+    }
+
+    function folderViewNotes(folderId) {
+        // fixadas sempre na frente; dentro de cada grupo, a ordem salva
+        const notes = allNotes.filter(n => n.folder_id === folderId).sort((a, b) => a.order - b.order);
+        return [...notes.filter(n => n.is_pinned), ...notes.filter(n => !n.is_pinned)];
+    }
+
+    function renderFolderView() {
+        const folder = allFolders.find(f => f.id === viewFolderId);
+        if (!folder) { hideFolderView(); return; }
+        const color = colorOrAccent(folder.color);
+        const icon = folder.icon || 'bi-folder';
+        const nameInput = document.getElementById('fvNameInput');
+        if (document.activeElement !== nameInput) nameInput.value = folder.name;
+        document.getElementById('fvHeaderIcon').className = `${icon} fs-4 flex-shrink-0 text-${color}`;
+        document.getElementById('fvIconPreview').className = icon;
+        document.getElementById('fvIconValue').value = folder.icon || '';
+        document.getElementById('fvColorValue').value = folder.color || '';
+        document.getElementById('fvColorDot').className = `rounded-circle d-inline-block bg-${color}`;
+        const pin = document.getElementById('fvPinBtn');
+        pin.classList.toggle('btn-success', !!folder.is_pinned);
+        pin.classList.toggle('btn-outline-success', !folder.is_pinned);
+        pin.querySelector('i').className = folder.is_pinned ? 'bi bi-pin-fill' : 'bi bi-pin';
+
+        const notes = folderViewNotes(folder.id);
+        const last = notes.reduce((max, n) => { const t = n.updated_at || n.created_at; return (!max || (t && t > max)) ? t : max; }, null);
+        document.getElementById('fvMeta').textContent =
+            `${notes.length ? `${notes.length} nota${notes.length === 1 ? '' : 's'}` : 'Pasta vazia'}${last ? ' · editado ' + timeAgo(last) : ''}`;
+
+        const q = document.getElementById('fvSearch').value.trim().toLowerCase();
+        const grid = document.getElementById('fvGrid');
+        grid.innerHTML = `
+            <button type="button" class="folder-note-new" id="fvNewNote"><i class="bi bi-plus-lg"></i><span class="small">Nova nota aqui</span></button>
+            ${notes.map(n => {
+                const nc = colorOrAccent(n.color);
+                const hidden = q && !(n.title.toLowerCase().includes(q) || (n.text || '').toLowerCase().includes(q));
+                const preview = (n.text || '').replace(/[#*_>`~\-\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
+                return `<div class="folder-note-card ${hidden ? 'd-none' : ''}" data-fv-note="${n.id}" data-pinned="${n.is_pinned ? 1 : 0}" style="border-top-color: ${nc === 'accent' ? 'var(--app-accent)' : `var(--bs-${nc})`};">
+                    <div class="d-flex align-items-start gap-2">
+                        <i class="${escHtml(n.icon || 'bi-file-text')} text-${nc} flex-shrink-0 mt-1"></i>
+                        <div class="folder-note-actions ms-auto">
+                            <button type="button" class="btn btn-sm ${n.is_pinned ? 'btn-success' : 'btn-outline-success'}" data-fv-pin="${n.id}" title="${n.is_pinned ? 'Desafixar' : 'Fixar'}" aria-label="Fixar nota"><i class="bi ${n.is_pinned ? 'bi-pin-fill' : 'bi-pin'}"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" data-fv-del="${n.id}" title="Excluir (vai pra Lixeira)" aria-label="Excluir nota"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>
+                    <button type="button" class="folder-note-open" data-fv-open="${n.id}">
+                        <span class="folder-note-title">${escHtml(n.title)}</span>
+                        <span class="folder-note-preview">${preview ? escHtml(preview) : '<em>vazia</em>'}</span>
+                    </button>
+                    <div class="small text-muted text-truncate">editado ${timeAgo(n.updated_at || n.created_at)}</div>
+                </div>`;
+            }).join('')}`;
+
+        document.getElementById('fvNewNote').addEventListener('click', () => createNoteInFolder(folder.id));
+        grid.querySelectorAll('[data-fv-open]').forEach(b => b.addEventListener('click', () => {
+            if (_fvJustDragged) return;
+            const note = allNotes.find(n => n.id === parseInt(b.dataset.fvOpen));
+            if (note) openNote(note);
+        }));
+        grid.querySelectorAll('[data-fv-pin]').forEach(b => b.addEventListener('click', async () => {
+            const note = allNotes.find(n => n.id === parseInt(b.dataset.fvPin));
+            await fetch('/api/notes/' + note.id, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_pinned: !note.is_pinned }),
+            });
+            await loadNotes();
+            renderFolderView();
+        }));
+        grid.querySelectorAll('[data-fv-del]').forEach(b => b.addEventListener('click', async () => {
+            const id = parseInt(b.dataset.fvDel);
+            const note = allNotes.find(n => n.id === id);
+            if (isPermanentDelete(note?.folder_id)) {
+                openDeleteModal('Excluir permanentemente esta nota? Essa ação não pode ser desfeita.', async () => {
+                    await fetch('/api/notes/' + id, { method: 'DELETE' });
+                    await loadNotes(); renderFolderView();
+                });
+                return;
+            }
+            await fetch('/api/notes/' + id, { method: 'DELETE' });   // vai pra Lixeira
+            await loadNotes();
+            renderFolderView();
+        }));
+
+        // Arrastar: "Nova nota" fica fora (ninguém passa na frente dela) e
+        // nota não cruza a fronteira fixadas/soltas. filter só nos botões
+        // de ação (o card é coberto pelo botão de abrir — filtrar 'button'
+        // bloquearia todo arraste); forceFallback = pointer events, mais
+        // confiável no QtWebEngine e no toque.
+        if (_fvSortable) _fvSortable.destroy();
+        _fvSortable = new Sortable(grid, {
+            animation: 150,
+            draggable: '.folder-note-card',
+            filter: '.folder-note-actions, .folder-note-new',
+            preventOnFilter: false,
+            forceFallback: true,
+            fallbackTolerance: 5,
+            delay: 150,
+            delayOnTouchOnly: true,
+            disabled: !!q,
+            onMove: (evt) => {
+                if (evt.related.classList.contains('folder-note-new')) return false;
+                return evt.related.dataset.pinned === evt.dragged.dataset.pinned;
+            },
+            onEnd: () => {
+                _fvJustDragged = true;
+                setTimeout(() => { _fvJustDragged = false; }, 50);
+                const order = [...grid.querySelectorAll('[data-fv-note]')].map(el => parseInt(el.dataset.fvNote));
+                persistNoteReorder({ order });
+            },
+        });
+    }
+
+    document.getElementById('fvSearch').addEventListener('input', renderFolderView);
+    document.getElementById('fvNameInput').addEventListener('change', function () {
+        const name = this.value.trim();
+        if (!name || !viewFolderId) { renderFolderView(); return; }
+        saveFolderField(viewFolderId, { name });
+    });
+    document.getElementById('fvNameInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
+    // Mesmo color/icon picker do resto do app: escrevem no hidden input e disparam 'change'
+    document.getElementById('fvColorValue').addEventListener('change', function () {
+        if (viewFolderId) saveFolderField(viewFolderId, { color: this.value || null });
+    });
+    document.getElementById('fvIconValue').addEventListener('change', function () {
+        if (viewFolderId) saveFolderField(viewFolderId, { icon: this.value || null });
+    });
+    document.getElementById('fvPinBtn').addEventListener('click', () => {
+        const folder = allFolders.find(f => f.id === viewFolderId);
+        if (folder) saveFolderField(folder.id, { is_pinned: !folder.is_pinned });
+    });
+    document.getElementById('fvLinkBtn').addEventListener('click', () => {
+        const id = viewFolderId;
+        if (!id) return;
+        window.openLinkModal('folder', id, {
+            title: document.getElementById('fvNameInput').value,
+            onChange: async () => { await loadFolders(); await loadNotes(); if (viewFolderId === id) renderFolderView(); },
+        });
+    });
+    // Apaga a pasta na hora (as notas ficam sem pasta, sem risco de perda)
+    document.getElementById('fvDeleteBtn').addEventListener('click', async () => {
+        const id = viewFolderId;
+        if (!id) return;
+        await fetch('/api/note-folders/' + id, { method: 'DELETE' });
+        expandedFolderIds.delete(id);
+        hideFolderView();
+        document.getElementById('noteEmptyState').classList.remove('d-none');
+        showMobileList();
+        await loadFolders();
+        await loadNotes();
+    });
+    document.getElementById('fvBackBtn').addEventListener('click', () => {
+        hideFolderView();
+        document.getElementById('noteEmptyState').classList.remove('d-none');
+        showMobileList();
+        renderSidebar();
+    });
+
     // ── Abertura via busca global (search_bar.html chama isso quando já
     // está em /notes; senão navega pra /notes?open=<id> e cai no fallback
     // abaixo) ────────────────────────────────────────────────────────────
@@ -1632,8 +1894,11 @@
 
     loadFolders();
     loadNotes().then(() => {
-        const openId = new URLSearchParams(window.location.search).get('open');
+        const params = new URLSearchParams(window.location.search);
+        const openId = params.get('open');
+        const folderId = params.get('folder');
         if (openId) openNoteById(parseInt(openId));
+        else if (folderId) openFolderView(parseInt(folderId));
     });
 })();
 </script>

@@ -117,6 +117,16 @@
         --bs-nav-link-color: var(--bs-secondary-color);
         cursor: pointer;
     }
+    /* Ícone-link da pasta (nota que veio de uma pasta vinculada), colado
+       à esquerda da aba e pintado junto quando ela está ativa. */
+    #projectNotesTabs .pn-folder-link {
+        color: var(--bs-secondary-color);
+        padding: .5rem .2rem .5rem .6rem;
+        border-radius: var(--bs-border-radius) 0 0 var(--bs-border-radius);
+    }
+    #projectNotesTabs .pn-folder-link + .nav-link { padding-left: .35rem; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    #projectNotesTabs .pn-folder-link:hover { color: var(--app-accent); }
+    #projectNotesTabs .pn-tab-active .pn-folder-link { background-color: var(--app-accent); color: #fff; }
     /* Reaproveita o #noteEditorWrap de templates/notes.html (mesmo ID,
        página diferente) — herda de graça o CSS de static/easymde/theme.css
        sem duplicar regra nenhuma aqui. */
@@ -176,37 +186,6 @@
 
     <hr class="mt-0">
 
-    <!-- Modal: Vínculos do projeto (prazo + nota) — mesmo padrão do
-         #taskLinkModal de templates/tasks.html, versão reduzida (sem
-         recorrência por ora). -->
-    <div class="modal fade" id="projectLinkModal" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Vínculos</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-3">
-                    <div>
-                        <label class="form-label small text-muted mb-1">Prazo</label>
-                        <input type="date" class="form-control form-control-sm" id="projectDeadlineInput">
-                    </div>
-                    <div>
-                        <label class="form-label small text-muted mb-1">Nota vinculada</label>
-                        <div class="d-flex align-items-center gap-2 mb-1 d-none" id="projectNoteCurrentWrap">
-                            <span class="badge bg-secondary flex-grow-1 text-truncate text-start fw-normal" id="projectNoteCurrentLabel"></span>
-                            <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" id="projectNoteRemoveBtn" title="Remover vínculo">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                        <input type="text" class="form-control form-control-sm" id="projectNoteSearch" placeholder="Buscar nota pra vincular...">
-                        <div class="list-group list-group-flush mt-1" id="projectNoteResults" style="max-height: 160px; overflow-y: auto;"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- Modal: edição de Card. Nome/cor/ícone/nota/prazo só são editáveis
          quando o card NÃO está linkado a uma tasklist — linkado, esses
          campos viram somente-leitura (valor ao vivo da tasklist), sem
@@ -222,79 +201,28 @@
                 <div class="modal-body d-flex flex-column gap-3">
 
                     <div>
-                        <label class="form-label small text-muted mb-1">Nome</label>
+                        <label class="form-label small text-muted mb-1" for="cardNameInput">Nome</label>
                         <input type="text" class="form-control form-control-sm" id="cardNameInput">
-                    </div>
-
-                    <!-- Sem cor/ícone de card (removidos — sem uso visual
-                         em lugar nenhum do board; faixa lateral do
-                         mini-card é sempre pelo rank). Levantado bem pro
-                         topo (era o campo mais escondido, mas é o mais
-                         usado quando o card tem checklist embutido). -->
-                    <div>
-                        <label class="form-label small text-muted mb-1">Tasklist vinculada</label>
-                        <div class="d-flex align-items-center gap-2 mb-1 d-none" id="cardTasklistLinkedWrap">
-                            <span class="badge bg-secondary flex-grow-1 text-truncate text-start fw-normal" id="cardTasklistLinkedLabel"></span>
-                            <a class="btn btn-sm btn-outline-secondary flex-shrink-0" id="cardOpenTasklistBtn" title="Abrir lista">
-                                <i class="bi bi-box-arrow-up-right"></i>
-                            </a>
-                            <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" id="cardTasklistUnlinkBtn" title="Desvincular">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                        <div id="cardTasklistPickWrap">
-                            <input type="text" class="form-control form-control-sm" id="cardTasklistSearch" placeholder="Buscar lista existente pra vincular...">
-                            <div class="list-group list-group-flush mt-1" id="cardTasklistResults" style="max-height: 120px; overflow-y: auto;"></div>
-                            <button class="btn btn-sm btn-outline-secondary w-100 mt-1" type="button" id="cardCreateTasklistBtn">
-                                <i class="bi bi-plus-lg"></i> Criar nova lista vinculada
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Acesso rápido às tasks da lista vinculada — marcar
-                         feito/não-feito sem sair da página, mesma ideia do
-                         painel "Notas relacionadas" embutido no board. -->
-                    <div id="cardTasklistTasksBlock" class="d-none">
-                        <label class="form-label small text-muted mb-1">Tasks</label>
-                        <div class="d-flex flex-column gap-1" id="cardTasklistTasksList" style="max-height: 220px; overflow-y: auto;"></div>
+                        <div class="small text-info mt-1 d-none" id="cardNameLinkedHint"><i class="bi bi-link-45deg"></i> Nome vem da lista vinculada.</div>
                     </div>
 
                     <div>
-                        <label class="form-label small text-muted mb-1 d-flex justify-content-between">
+                        <label class="form-label small text-muted mb-1 d-flex justify-content-between" for="cardDescriptionInput">
                             <span>Descrição</span>
                             <span class="text-muted" id="cardDescriptionCounter">0/200</span>
                         </label>
                         <textarea class="form-control form-control-sm" id="cardDescriptionInput" rows="3" maxlength="200"></textarea>
                     </div>
 
-                    <!-- Prioridade só existe quando o card é autônomo — linkado,
-                         quem decide é a TaskList (ver #taskLinkModal em
-                         templates/tasks.html), então esse bloco some por
-                         completo em vez de aparecer travado/desabilitado. -->
-                    <div id="cardRankBlock">
-                        <label class="form-label small text-muted mb-1">Prioridade (Eisenhower)</label>
-                        <div class="d-grid gap-1" style="grid-template-columns: repeat(2, 1fr);">
-                            <button type="button" class="btn btn-sm btn-outline-danger" data-rank="1"><i class="bi bi-check-circle-fill"></i> Fazer</button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" data-rank="2"><i class="bi bi-calendar-check-fill"></i> Agendar</button>
-                            <button type="button" class="btn btn-sm btn-outline-warning" data-rank="3"><i class="bi bi-person-plus-fill"></i> Delegar</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" data-rank="4"><i class="bi bi-trash-fill"></i> Deletar</button>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-link text-muted p-0 mt-1" id="cardRankClearBtn">Sem prioridade</button>
-                    </div>
-
-                    <!-- Campos próprios (só quando não linkado) -->
-                    <div id="cardOwnLinksBlock">
-                        <label class="form-label small text-muted mb-1">Prazo</label>
-                        <input type="date" class="form-control form-control-sm" id="cardDeadlineInput">
-                        <label class="form-label small text-muted mb-1 mt-2">Nota vinculada</label>
-                        <div class="d-flex align-items-center gap-2 mb-1 d-none" id="cardNoteCurrentWrap">
-                            <span class="badge bg-secondary flex-grow-1 text-truncate text-start fw-normal" id="cardNoteCurrentLabel"></span>
-                            <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" id="cardNoteRemoveBtn" title="Remover vínculo">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                        <input type="text" class="form-control form-control-sm" id="cardNoteSearch" placeholder="Buscar nota pra vincular...">
-                        <div class="list-group list-group-flush mt-1" id="cardNoteResults" style="max-height: 120px; overflow-y: auto;"></div>
+                    <!-- Vínculos (lista, prazo, nota/pasta, prioridade) moram no
+                         modal universal (templates/common/modals/link_modal.html);
+                         aqui só o resumo e o atalho. -->
+                    <div>
+                        <label class="form-label small text-muted mb-1">Vínculos</label>
+                        <div class="d-flex flex-wrap gap-1 mb-2" id="cardLinksSummary"></div>
+                        <button class="btn btn-sm btn-outline-info w-100" type="button" id="cardLinksBtn">
+                            <i class="bi bi-bezier2"></i> Vínculos e prioridade
+                        </button>
                     </div>
 
                 </div>
@@ -375,16 +303,11 @@
     let currentCard = null;
     let editingColumnId = null;
     let allNotesCache = null;
-    let allTasklistsCache = null;
     let activeNotesPanelNoteId = null;
 
     async function loadNotesCache(force) {
         if (!allNotesCache || force) allNotesCache = await fetch('/api/notes').then(r => r.json());
         return allNotesCache;
-    }
-    async function loadTasklistsCache(force) {
-        if (!allTasklistsCache || force) allTasklistsCache = await fetch('/api/tasklists').then(r => r.json());
-        return allTasklistsCache;
     }
 
     // ── Load / render geral ──────────────────────────────────────────────
@@ -427,60 +350,15 @@
     document.getElementById('projectIconValue').addEventListener('change', function () { saveProjectField({ icon: this.value || null }); });
     document.getElementById('projectPinBtn').addEventListener('click', () => saveProjectField({ is_pinned: !currentProject.is_pinned }));
     document.getElementById('projectSaveBtn').addEventListener('click', () => {}); // cosmético — tudo já autosalva
+    // Mover pra lixeira é reversível (restaurar é 1 clique, colunas/cards
+    // ficam preservados) — sem confirmação.
     document.getElementById('projectDeleteBtn').addEventListener('click', () => {
-        const msg = `Mover "${currentProject.name}" pra lixeira? Colunas e cards continuam preservados até a exclusão definitiva `
-            + `(${currentProject.column_count} coluna(s), ${currentProject.card_count} card(s)).`;
-        if (!confirm(msg)) return;
         fetch(`/api/projects/${PROJECT_ID}`, { method: 'DELETE' }).then(() => { window.location.href = '/projects'; });
     });
 
-    // ── Vínculos do projeto (prazo + nota) ──────────────────────────────
-    async function refreshProjectNoteDisplay() {
-        const wrap = document.getElementById('projectNoteCurrentWrap');
-        if (currentProject.notes_id) {
-            const notes = await loadNotesCache();
-            const note = notes.find(n => n.id === currentProject.notes_id);
-            document.getElementById('projectNoteCurrentLabel').textContent = note ? note.title : ('Nota #' + currentProject.notes_id);
-            wrap.classList.remove('d-none');
-        } else {
-            wrap.classList.add('d-none');
-        }
-    }
-
-    document.getElementById('projectLinkBtn').addEventListener('click', async () => {
-        document.getElementById('projectDeadlineInput').value = currentProject.deadline ? currentProject.deadline.date : '';
-        document.getElementById('projectNoteSearch').value = '';
-        document.getElementById('projectNoteResults').innerHTML = '';
-        await refreshProjectNoteDisplay();
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('projectLinkModal')).show();
-    });
-
-    document.getElementById('projectDeadlineInput').addEventListener('change', function () {
-        const v = this.value;
-        saveProjectField({ deadline: v ? { date: v, recurrence_enabled: false } : null });
-    });
-
-    document.getElementById('projectNoteSearch').addEventListener('input', async function () {
-        const q = this.value.trim().toLowerCase();
-        const input = this;
-        const results = document.getElementById('projectNoteResults');
-        if (!q) { results.innerHTML = ''; return; }
-        const notes = await loadNotesCache();
-        const matches = notes.filter(n => n.title.toLowerCase().includes(q)).slice(0, 20);
-        results.innerHTML = matches.map(n => `<button type="button" class="list-group-item list-group-item-action text-truncate" data-note-id="${n.id}">${escHtml(n.title)}</button>`).join('');
-        results.querySelectorAll('[data-note-id]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                await saveProjectField({ notes_id: parseInt(btn.dataset.noteId, 10) });
-                input.value = '';
-                results.innerHTML = '';
-                refreshProjectNoteDisplay();
-            });
-        });
-    });
-
-    document.getElementById('projectNoteRemoveBtn').addEventListener('click', async () => {
-        await saveProjectField({ notes_id: null });
-        refreshProjectNoteDisplay();
+    // ── Vínculos do projeto: modal universal ─────────────────────────
+    document.getElementById('projectLinkBtn').addEventListener('click', () => {
+        window.openLinkModal('project', PROJECT_ID, { title: currentProject.name, onChange: loadProject });
     });
 
     // ── Coluna: cor via picker global (1 hidden input compartilhado,
@@ -503,7 +381,6 @@
     };
 
     window.deleteColumn = function (id) {
-        if (!confirm('Excluir esta coluna? Os cards dentro dela também são apagados. Tasklists vinculadas a esses cards NÃO são apagadas, só perdem o vínculo.')) return;
         fetch(`/api/columns/${id}`, { method: 'DELETE' }).then(loadProject);
     };
 
@@ -535,6 +412,9 @@
         const badges = [];
         if (card.notes_id) {
             badges.push(`<a href="/notes?open=${card.notes_id}" class="project-mini-card-footer d-flex align-items-center gap-1" onclick="event.stopPropagation()" title="Nota vinculada"><i class="bi bi-journal-text"></i></a>`);
+        }
+        if (card.note_folder_id) {
+            badges.push(`<a href="/notes?folder=${card.note_folder_id}" class="project-mini-card-footer d-flex align-items-center gap-1" onclick="event.stopPropagation()" title="Pasta vinculada"><i class="bi bi-folder2"></i></a>`);
         }
         if (card.deadline) {
             badges.push(`<a href="/events?open=${card.deadline.event_id}" class="project-mini-card-footer d-flex align-items-center gap-1" onclick="event.stopPropagation()" title="Prazo"><i class="bi bi-calendar"></i> ${formatEventDate(card.deadline.date)}</a>`);
@@ -666,79 +546,26 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('cardEditModal')).show();
     };
 
+    const CARD_RANKS = { 1: ['danger', 'Fazer'], 2: ['primary', 'Agendar'], 3: ['warning', 'Delegar'], 4: ['secondary', 'Deletar'] };
+
     function populateCardModal(card) {
         const linked = !!card.tasklist_id;
-
         const nameInput = document.getElementById('cardNameInput');
         nameInput.value = card.name;
-        nameInput.disabled = linked;
-
+        nameInput.disabled = linked;   // card com lista usa o nome da lista
+        document.getElementById('cardNameLinkedHint').classList.toggle('d-none', !linked);
         document.getElementById('cardDescriptionInput').value = card.description || '';
         document.getElementById('cardDescriptionCounter').textContent = (card.description || '').length + '/200';
 
-        // Rank também é decidido pela tasklist quando linkado (não pelo
-        // card) — mesma regra de nome/nota/prazo (ver models/task_list.py).
-        // Linkado, o bloco inteiro some (quem edita prioridade é a lista,
-        // via #taskLinkModal em templates/tasks.html).
-        document.getElementById('cardRankBlock').classList.toggle('d-none', linked);
-        document.querySelectorAll('#cardEditModal [data-rank]').forEach(btn => {
-            btn.classList.toggle('active', Number(btn.dataset.rank) === card.rank);
-        });
-
-        document.getElementById('cardOwnLinksBlock').classList.toggle('d-none', linked);
-        if (!linked) {
-            document.getElementById('cardDeadlineInput').value = card.deadline ? card.deadline.date : '';
-            document.getElementById('cardNoteSearch').value = '';
-            document.getElementById('cardNoteResults').innerHTML = '';
-            if (card.notes_id) {
-                loadNotesCache().then(notes => {
-                    const note = notes.find(n => n.id === card.notes_id);
-                    document.getElementById('cardNoteCurrentLabel').textContent = note ? note.title : ('Nota #' + card.notes_id);
-                    document.getElementById('cardNoteCurrentWrap').classList.remove('d-none');
-                });
-            } else {
-                document.getElementById('cardNoteCurrentWrap').classList.add('d-none');
-            }
-        }
-
-        document.getElementById('cardTasklistLinkedWrap').classList.toggle('d-none', !linked);
-        document.getElementById('cardTasklistPickWrap').classList.toggle('d-none', linked);
-        document.getElementById('cardTasklistTasksBlock').classList.toggle('d-none', !linked);
-        if (linked) {
-            document.getElementById('cardTasklistLinkedLabel').textContent = card.name;
-            document.getElementById('cardOpenTasklistBtn').href = '/tasks?open_list=' + card.tasklist_id;
-            loadCardTasklistTasks(card.tasklist_id);
-        } else {
-            document.getElementById('cardTasklistSearch').value = '';
-            document.getElementById('cardTasklistResults').innerHTML = '';
-        }
+        const chips = [];
+        const rk = CARD_RANKS[card.rank];
+        if (rk) chips.push(`<span class="badge text-bg-${rk[0]}">${rk[1]}</span>`);
+        if (linked) chips.push(`<span class="badge text-bg-secondary"><i class="bi bi-check2-square"></i> lista${card.task_progress ? ` ${card.task_progress.done}/${card.task_progress.total}` : ''}</span>`);
+        if (card.deadline) chips.push(`<span class="badge text-bg-secondary"><i class="bi bi-calendar-event"></i> ${formatEventDate(card.deadline.date)}</span>`);
+        if (card.notes_id) chips.push('<span class="badge text-bg-secondary"><i class="bi bi-file-text"></i> nota</span>');
+        if (card.note_folder_id) chips.push('<span class="badge text-bg-secondary"><i class="bi bi-folder2"></i> pasta</span>');
+        document.getElementById('cardLinksSummary').innerHTML = chips.join('') || '<span class="small text-muted">Nenhum vínculo.</span>';
     }
-
-    // Acesso rápido às tasks da lista vinculada — marcar feito/não-feito
-    // sem sair do card (mesma ideia do painel de notas embutido no board).
-    function cardTaskRowHtml(task) {
-        return `
-            <label class="d-flex align-items-center gap-2 small mb-0">
-                <input type="checkbox" class="form-check-input flex-shrink-0" ${task.is_done ? 'checked' : ''} data-task-id="${task.id}">
-                <span class="${task.is_done ? 'text-decoration-line-through text-muted' : ''}">${escHtml(task.name)}</span>
-            </label>`;
-    }
-
-    async function loadCardTasklistTasks(tasklistId) {
-        const list = document.getElementById('cardTasklistTasksList');
-        const tl = await fetch(`/api/tasklists/${tasklistId}`).then(r => r.json());
-        list.innerHTML = tl.tasks.length
-            ? tl.tasks.map(cardTaskRowHtml).join('')
-            : '<p class="text-muted small mb-0">Sem tasks ainda.</p>';
-    }
-
-    document.getElementById('cardTasklistTasksList').addEventListener('change', async (ev) => {
-        const cb = ev.target.closest('[data-task-id]');
-        if (!cb || !currentCard || !currentCard.tasklist_id) return;
-        await fetch(`/api/tasks/${cb.dataset.taskId}/toggle`, { method: 'POST' });
-        loadCardTasklistTasks(currentCard.tasklist_id);
-        loadProject(); // reflete o progresso atualizado no mini-card do board
-    });
 
     async function saveCardField(patch) {
         const updated = await fetch(`/api/cards/${currentCard.id}`, {
@@ -754,63 +581,26 @@
         document.getElementById('cardDescriptionCounter').textContent = this.value.length + '/200';
     });
     document.getElementById('cardDescriptionInput').addEventListener('change', function () { saveCardField({ description: this.value }); });
-    document.getElementById('cardDeadlineInput').addEventListener('change', function () {
-        const v = this.value;
-        saveCardField({ deadline: v ? { date: v, recurrence_enabled: false } : null });
-    });
-    document.querySelectorAll('#cardEditModal [data-rank]').forEach(btn => {
-        btn.addEventListener('click', () => saveCardField({ rank: Number(btn.dataset.rank) }));
-    });
-    document.getElementById('cardRankClearBtn').addEventListener('click', () => saveCardField({ rank: null }));
-    document.getElementById('cardNoteRemoveBtn').addEventListener('click', () => saveCardField({ notes_id: null }));
 
-    document.getElementById('cardNoteSearch').addEventListener('input', async function () {
-        const q = this.value.trim().toLowerCase();
-        const input = this;
-        const results = document.getElementById('cardNoteResults');
-        if (!q) { results.innerHTML = ''; return; }
-        const notes = await loadNotesCache();
-        const matches = notes.filter(n => n.title.toLowerCase().includes(q)).slice(0, 20);
-        results.innerHTML = matches.map(n => `<button type="button" class="list-group-item list-group-item-action text-truncate" data-note-id="${n.id}">${escHtml(n.title)}</button>`).join('');
-        results.querySelectorAll('[data-note-id]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                saveCardField({ notes_id: parseInt(btn.dataset.noteId, 10) });
-                input.value = '';
-                results.innerHTML = '';
+    // Bootstrap não empilha modal sobre modal: fecha o do card e abre o
+    // universal; ao fechar este, reabre o card já atualizado.
+    document.getElementById('cardLinksBtn').addEventListener('click', () => {
+        const cardId = currentCard.id;
+        const cardModalEl = document.getElementById('cardEditModal');
+        cardModalEl.addEventListener('hidden.bs.modal', () => {
+            window.openLinkModal('card', cardId, {
+                title: currentCard.name,
+                onChange: loadProject,
             });
-        });
+            document.getElementById('linkModal').addEventListener('hidden.bs.modal', async () => {
+                await loadProject();
+                openCardModal(cardId);
+            }, { once: true });
+        }, { once: true });
+        bootstrap.Modal.getInstance(cardModalEl)?.hide();
     });
-
-    document.getElementById('cardTasklistSearch').addEventListener('input', async function () {
-        const q = this.value.trim().toLowerCase();
-        const results = document.getElementById('cardTasklistResults');
-        if (!q) { results.innerHTML = ''; return; }
-        const tls = await loadTasklistsCache(true);
-        // Exclui tasklists já linkadas a OUTRO card (unique=True no banco) —
-        // deixa passar a que já está linkada a este mesmo card (não deveria
-        // acontecer aqui já que essa busca só aparece quando NÃO linkado,
-        // mas defensivo não custa nada).
-        const matches = tls.filter(tl => (!tl.card_id || tl.card_id === currentCard.id) && tl.name.toLowerCase().includes(q)).slice(0, 20);
-        results.innerHTML = matches.map(tl => `<button type="button" class="list-group-item list-group-item-action text-truncate" data-tl-id="${tl.id}">${escHtml(tl.name)}</button>`).join('');
-        results.querySelectorAll('[data-tl-id]').forEach(btn => {
-            btn.addEventListener('click', () => saveCardField({ tasklist_id: parseInt(btn.dataset.tlId, 10) }));
-        });
-    });
-
-    document.getElementById('cardCreateTasklistBtn').addEventListener('click', async () => {
-        const tl = await fetch('/api/tasklists', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: currentCard.name }),
-        }).then(r => r.json());
-        saveCardField({ tasklist_id: tl.id });
-    });
-
-    document.getElementById('cardTasklistUnlinkBtn').addEventListener('click', () => saveCardField({ tasklist_id: null }));
 
     document.getElementById('cardDeleteBtn').addEventListener('click', () => {
-        const msg = currentCard.tasklist_id
-            ? 'Excluir este cartão? A lista de tasks vinculada NÃO é apagada, só perde o vínculo.'
-            : 'Excluir este cartão?';
-        if (!confirm(msg)) return;
         fetch(`/api/cards/${currentCard.id}`, { method: 'DELETE' }).then(() => {
             bootstrap.Modal.getInstance(document.getElementById('cardEditModal'))?.hide();
             loadProject();
@@ -857,19 +647,28 @@
         }
         panel.classList.remove('d-none');
         const notes = await loadNotesCache(true);
+        // related_notes: nota vinculada direto (via_folder_id null) ou que
+        // veio de uma PASTA vinculada — essa ganha o ícone-link pra Visão
+        // de pasta, colado à esquerda da aba (fora do <button>).
+        const via = Object.fromEntries((currentProject.related_notes || []).map(x => [x.note_id, x.via_folder_id]));
         const related = noteIds.map(id => notes.find(n => n.id === id)).filter(Boolean);
         const tabsEl = document.getElementById('projectNotesTabs');
-        tabsEl.innerHTML = related.map((n, i) => `
-            <li class="nav-item">
+        tabsEl.innerHTML = related.map((n, i) => {
+            const fid = via[n.id];
+            return `<li class="nav-item d-flex align-items-center rounded${i === 0 ? ' pn-tab-active' : ''}">
+                ${fid ? `<a href="/notes?folder=${fid}" class="pn-folder-link" title="Abrir a pasta" aria-label="Abrir a pasta de ${escHtml(n.title)}"><i class="bi bi-folder2"></i></a>` : ''}
                 <button type="button" class="nav-link${i === 0 ? ' active' : ''}" data-note-id="${n.id}">
                     <i class="bi bi-file-text"></i> ${escHtml(n.title)}
                 </button>
-            </li>`).join('');
+            </li>`;
+        }).join('');
         tabsEl.querySelectorAll('.nav-link').forEach(btn => {
             btn.addEventListener('click', async () => {
                 if (!projectNotesMDE.isPreviewActive()) await persistActiveNote();
                 tabsEl.querySelectorAll('.nav-link').forEach(b => b.classList.remove('active'));
+                tabsEl.querySelectorAll('.nav-item').forEach(li => li.classList.remove('pn-tab-active'));
                 btn.classList.add('active');
+                btn.closest('.nav-item').classList.add('pn-tab-active');
                 activeNotesPanelNoteId = parseInt(btn.dataset.noteId, 10);
                 projectNotesMDE.value(related.find(n => n.id === activeNotesPanelNoteId)?.text || '');
                 if (!projectNotesMDE.isPreviewActive()) EasyMDE.togglePreview(projectNotesMDE);

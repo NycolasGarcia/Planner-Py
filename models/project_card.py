@@ -21,6 +21,10 @@ class Card(Base):
     # card (removidos: não tinham uso visual em lugar nenhum do board).
     column_id = Column(Integer, ForeignKey("project_columns.id"), nullable=False)
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
+    # Slot de nota aceita nota OU pasta (nunca os dois): setar um zera o
+    # outro (ver routes/links.py). Pasta é dinâmica: valem as notas que
+    # estiverem nela no momento.
+    note_folder_id = Column(Integer, ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True)
 
     # Prazo próprio do card — diferente de Task (sem prazo próprio, só a
     # TaskList tem), Card é a unidade de trabalho de verdade dentro do board
@@ -36,12 +40,13 @@ class Card(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    # Sem cascade/single_parent de propósito: apagar o Card NUNCA apaga a
-    # TaskList vinculada (ela sobrevive, só perde o vínculo — o FK acima já
-    # tem ondelete="SET NULL" pro sentido contrário, apagar a TaskList
-    # desvincula o card automaticamente). TaskList é reaproveitável fora do
-    # board, então não é "dependente" do Card do jeito que Card.tasklist_id
-    # sugere à primeira vista.
+    # Sem cascade ORM de propósito (apagar o Card não apaga a TaskList
+    # automaticamente por config de relationship) — mas apagar um card COM
+    # tasklist vinculada manda ela pra Lixeira de Tasks manualmente (ver
+    # routes/projects.py _delete_card_cascade), mesmo destino que o delete
+    # direto de TaskList teria. O FK acima com ondelete="SET NULL" cobre só
+    # o sentido inverso: apagar a TaskList direto (sem passar pelo card)
+    # desvincula o card automaticamente.
     # backref precisa de uselist=False explícito nos DOIS lados: sem isso o
     # SQLAlchemy não sabe que tasklist_id é unique (1 tasklist <-> no máximo
     # 1 card) e infere o lado reverso (TaskList.card) como lista.

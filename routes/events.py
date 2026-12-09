@@ -5,7 +5,6 @@ from sqlalchemy import select
 
 from db.database import SessionLocal
 from models.event import Event
-from models.task import Task
 from models.task_list import TaskList
 from models.project import Project
 
@@ -27,13 +26,10 @@ def _parse_time(s):
 
 def _find_task_link(db, event_id):
     # Event nunca sabe quem o referencia (ver models/event.py) — pra
-    # mostrar "isso é o prazo de qual task/lista" a busca tem que ser
-    # inversa. Task tem prioridade sobre TaskList: um Event só pode ser
-    # dono de um dos dois ao mesmo tempo na prática (cada tela só liga o
-    # próprio event_id, nunca os dois pro mesmo Event).
-    task = db.execute(select(Task).where(Task.event_id == event_id)).scalar_one_or_none()
-    if task:
-        return {'type': 'task', 'id': task.id, 'task_list_id': task.task_list_id}
+    # mostrar "isso é o prazo de qual lista" a busca tem que ser inversa.
+    # Só TaskList tem prazo próprio — Task nunca teve event_id (ver
+    # models/task.py) — antes esta função também checava Task.event_id,
+    # que não existe mais desde o redesign de schema Task/Event.
     tasklist = db.execute(select(TaskList).where(TaskList.event_id == event_id)).scalar_one_or_none()
     if tasklist:
         return {'type': 'tasklist', 'id': tasklist.id}
@@ -62,6 +58,7 @@ def _serialize(event, db=None):
         'recurrence_weekdays':  [int(x) for x in event.recurrence_weekdays.split(',') if x != ''] if event.recurrence_weekdays else [],
         'recurrence_monthdays': [int(x) for x in event.recurrence_monthdays.split(',') if x != ''] if event.recurrence_monthdays else [],
         'notes_id':             event.notes_id,
+        'note_folder_id':       event.note_folder_id,
         'created_at':           event.created_at.isoformat() if event.created_at else None,
     }
     if db is not None:
@@ -270,6 +267,8 @@ def _apply_fields(event, data):
         event.recurrence_monthdays = ','.join(str(int(d)) for d in monthdays) if monthdays else None
     if 'notes_id' in data:
         event.notes_id = data['notes_id']
+        if data['notes_id']:
+            event.note_folder_id = None   # slot é nota OU pasta
 
     # Trava de consistência (mesma regra decidida pro form): numa recorrência
     # semanal/mensal, o dia da semana/mês de date_start SEMPRE faz parte do

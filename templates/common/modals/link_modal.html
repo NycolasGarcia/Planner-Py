@@ -1,0 +1,571 @@
+<!-- Modal de vínculo universal. Uso: window.openLinkModal(kind, id, { onChange })
+     kind: note | folder | event | tasklist | project | card.
+     Um modal só, em seções (uma por tipo de objeto, menos o próprio). No
+     banco o vínculo mora num lado só; aqui é editável dos dois — toda a
+     regra mora em routes/links.py (o modal só chama /api/links). -->
+<style>
+    #linkModal .accordion-button { gap: .5rem; padding: .7rem .9rem; }
+    #linkModal .accordion-button:not(.collapsed) {
+        background-color: var(--app-accent-bg-subtle);
+        color: var(--bs-body-color);
+        box-shadow: none;
+    }
+    #linkModal .accordion-button:focus { box-shadow: 0 0 0 .25rem rgba(var(--app-accent-rgb), .25); }
+    #linkModal .lm-summary { font-size: .75rem; }
+    #linkModal .lm-row { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .5rem .6rem; }
+    #linkModal .lm-rule { font-size: .7rem; white-space: nowrap; }
+    #linkModal .lm-kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; }
+    #linkModal .lm-sub { font-size: .75rem; }
+    #linkModal .lm-list { max-height: min(28vh, 11rem); overflow-y: auto; }
+</style>
+
+<div class="modal fade" id="linkModal" tabindex="-1" aria-labelledby="linkModalTitle">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-md-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="d-flex flex-column gap-1 overflow-hidden">
+                    <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="linkModalTitle"><i class="bi bi-bezier2"></i> Vínculos</h5>
+                    <span class="small text-muted text-truncate" id="linkModalSubtitle"></span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-3" id="linkModalBody"></div>
+            <div class="modal-footer flex-column align-items-stretch gap-1">
+                <div class="d-flex flex-wrap gap-3 small text-muted">
+                    <span><span class="badge text-bg-secondary lm-rule"><i class="bi bi-link-45deg"></i> só desvincula</span> apagar um não mexe no outro</span>
+                    <span><span class="badge text-bg-danger lm-rule"><i class="bi bi-link"></i> apaga junto</span> apagar o dono apaga/manda pra lixeira o outro</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <small class="text-danger" id="linkModalError" role="alert"></small>
+                    <button class="btn btn-sm btn-outline-secondary ms-auto" data-bs-dismiss="modal">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modalEl = document.getElementById('linkModal');
+    const bodyEl = document.getElementById('linkModalBody');
+    const errEl = document.getElementById('linkModalError');
+    // bootstrap.bundle carrega DEPOIS dos modais (fim do base.html): instancia sob demanda
+    const modal = { show: () => bootstrap.Modal.getOrCreateInstance(modalEl).show(), hide: () => bootstrap.Modal.getOrCreateInstance(modalEl).hide() };
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const colorOrAccent = (c) => c || 'accent';
+    const fmtDate = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+    const RANKS = [
+        { r: 1, c: 'danger',    i: 'bi-check-circle-fill',   l: 'Fazer',   s: 'urgente e importante' },
+        { r: 2, c: 'primary',   i: 'bi-calendar-check-fill', l: 'Agendar', s: 'importante' },
+        { r: 3, c: 'warning',   i: 'bi-person-plus-fill',    l: 'Delegar', s: 'urgente' },
+        { r: 4, c: 'secondary', i: 'bi-trash-fill',          l: 'Deletar', s: 'nenhum dos dois' },
+    ];
+    const rankLabel = (r) => (RANKS.find(x => x.r === r) || { l: 'sem prioridade' }).l;
+
+    // Seções por entidade + cardinalidade ("1" = slot único, "N" = vários)
+    // + alvos do seletor de projeto (TaskList só vincula a card).
+    const ENTITY = {
+        note:     { label: 'Nota',     icon: 'bi-file-text',      sections: ['pasta', 'evento', 'tasklist', 'projeto'], card: { pasta: '1', evento: 'N', tasklist: 'N', projeto: 'N' }, proj: ['project', 'card'] },
+        folder:   { label: 'Pasta',    icon: 'bi-folder2',        sections: ['notas', 'evento', 'tasklist', 'projeto'], card: { notas: 'N', evento: 'N', tasklist: 'N', projeto: 'N' }, proj: ['project', 'card'] },
+        event:    { label: 'Evento',   icon: 'bi-calendar-event', sections: ['nota', 'tasklist', 'projeto'],            card: { nota: '1', tasklist: '1', projeto: '1' }, proj: ['project', 'card'] },
+        tasklist: { label: 'Lista',    icon: 'bi-check2-square',  sections: ['nota', 'evento', 'projeto'], rank: true,  card: { nota: '1', evento: '1', projeto: '1' }, proj: ['card'] },
+        project:  { label: 'Projeto',  icon: 'bi-kanban',         sections: ['nota', 'evento'],                         card: { nota: '1', evento: '1' } },
+        card:     { label: 'Card',     icon: 'bi-card-text',      sections: ['nota', 'evento', 'tasklist'], rank: true, card: { nota: '1', evento: '1', tasklist: '1' } },
+    };
+    const META = {
+        nota:     { label: 'Nota ou pasta',  icon: 'bi-journal-text' },
+        pasta:    { label: 'Pasta da nota',  icon: 'bi-folder2' },
+        notas:    { label: 'Notas da pasta', icon: 'bi-files' },
+        evento:   { label: 'Eventos',        icon: 'bi-calendar-event' },
+        tasklist: { label: 'Tasklists',      icon: 'bi-check2-square' },
+        projeto:  { label: 'Projetos',       icon: 'bi-kanban' },
+    };
+    const OPEN_URL = {
+        note: (id) => `/notes?open=${id}`, folder: (id) => `/notes?folder=${id}`,
+        event: (id) => `/events?open=${id}`, tasklist: (id) => `/tasks?open_list=${id}`,
+        project: (id) => `/projects/${id}`,
+    };
+    const OWNERS = ['tasklist', 'project', 'card'];   // têm prazo próprio
+
+    let K = null, ID = null, D = null, opts = {}, changed = false;
+    let noteFilter = 'all', activeTl = null, projDraft = null;
+    const openSections = new Set(['nota', 'pasta', 'notas', 'evento', 'tasklist', 'projeto']);
+    const cache = {};
+
+    async function api(method, url, body) {
+        const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+        const data = r.status === 204 ? null : await r.json().catch(() => null);
+        if (!r.ok) throw new Error((data && data.error) || `Erro ${r.status}`);
+        return data;
+    }
+    async function loadCaches() {
+        const [notes, folders, events, tasklists, projects] = await Promise.all([
+            api('GET', '/api/notes'), api('GET', '/api/note-folders'), api('GET', '/api/links/candidates/event'),
+            api('GET', '/api/tasklists'), api('GET', '/api/projects'),
+        ]);
+        const lixeira = folders.find(f => f.is_system);
+        cache.folders = folders.filter(f => !f.is_system);
+        cache.notes = notes.filter(n => !lixeira || n.folder_id !== lixeira.id);
+        cache.events = events;
+        cache.tasklists = tasklists.filter(t => !t.deleted_at);
+        cache.projects = projects.filter(p => !p.deleted_at);
+        cache.projectDetail = {};
+    }
+    async function projectDetail(pid) {
+        if (!cache.projectDetail[pid]) cache.projectDetail[pid] = await api('GET', `/api/projects/${pid}`);
+        return cache.projectDetail[pid];
+    }
+    const ref = (kind, id) => ({ kind, id });
+    const self = () => ref(K, ID);
+
+    async function link(other, msg) { return mutate(() => api('POST', '/api/links', { a: self(), b: other }), msg); }
+    async function unlink(other) {
+        // Aberto a partir de um evento que é prazo: o dono manda, então
+        // tirar o vínculo apaga o próprio evento. Confirma e fecha.
+        if (K === 'event' && OWNERS.includes(other.kind)) {
+            if (!confirm('Este evento é prazo desse objeto. Tirar o prazo apaga o evento. Continuar?')) return;
+            errEl.textContent = '';
+            try {
+                await api('DELETE', '/api/links', { a: self(), b: other });
+                changed = true;
+                modal.hide();
+            } catch (e) { errEl.textContent = e.message; }
+            return;
+        }
+        return mutate(() => api('DELETE', '/api/links', { a: self(), b: other }));
+    }
+    async function mutate(fn) {
+        errEl.textContent = '';
+        try {
+            await fn();
+            changed = true;
+            await refresh(true);
+        } catch (e) {
+            errEl.textContent = e.message;
+        }
+    }
+    async function refresh(reloadCaches) {
+        if (reloadCaches) await loadCaches();
+        D = await api('GET', `/api/links/${K}/${ID}`);
+        render();
+    }
+
+    window.openLinkModal = async function (kind, id, options) {
+        K = kind; ID = id; opts = options || {}; changed = false;
+        projDraft = null; activeTl = null; errEl.textContent = '';
+        const e = ENTITY[kind];
+        document.getElementById('linkModalSubtitle').innerHTML =
+            `<i class="bi ${e.icon}"></i> ${esc(e.label)}${opts.title ? ': <strong>' + esc(opts.title) + '</strong>' : ''}`;
+        bodyEl.innerHTML = '<div class="text-muted small">Carregando…</div>';
+        modal.show();
+        try {
+            await loadCaches();
+            D = await api('GET', `/api/links/${kind}/${id}`);
+            activeTl = (D.tasklist || [])[0]?.id ?? null;
+            render();
+        } catch (err) {
+            bodyEl.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
+        }
+    };
+    modalEl.addEventListener('hidden.bs.modal', () => {
+        if (changed && typeof opts.onChange === 'function') opts.onChange();
+    });
+
+    // ── Regras visíveis (espelham routes/links.py) ──────────────────
+    function rule(section, item) {
+        if (section === 'evento' && OWNERS.includes(K)) return { dep: true, t: 'prazo · apaga junto' };
+        if (section === 'projeto' && K === 'event') return { dep: true, t: item && item.card_id ? 'prazo do card · apaga junto' : 'prazo do projeto · apaga junto' };
+        if (section === 'tasklist' && K === 'event') return { dep: true, t: 'prazo da lista · apaga junto' };
+        if (section === 'tasklist' && K === 'card') return { dep: true, t: 'vai pra lixeira junto' };
+        if (section === 'projeto' && K === 'tasklist') return { dep: true, t: 'apagar o card manda a lista pra lixeira' };
+        if (section === 'pasta' || section === 'notas') return { dep: false, t: 'só tira da pasta' };
+        return { dep: false, t: 'só desvincula' };
+    }
+    const badge = (section, item) => {
+        const r = rule(section, item);
+        return `<span class="badge lm-rule ${r.dep ? 'text-bg-danger' : 'text-bg-secondary'}"><i class="bi ${r.dep ? 'bi-link' : 'bi-link-45deg'}"></i> ${esc(r.t)}</span>`;
+    };
+    const openBtn = (kind, id) => `<a class="btn btn-sm btn-outline-secondary flex-shrink-0" href="${OPEN_URL[kind](id)}" title="Abrir" aria-label="Abrir"><i class="bi bi-box-arrow-up-right"></i></a>`;
+    const xBtn = (attrs, title) => `<button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" ${attrs} title="${esc(title || 'Desvincular')}" aria-label="${esc(title || 'Desvincular')}"><i class="bi bi-x-lg"></i></button>`;
+    const count = (s) => { const v = D[s]; return v == null ? 0 : Array.isArray(v) ? v.length : 1; };
+
+    function render() {
+        const e = ENTITY[K];
+        let html = e.rank ? rankSection() : '';
+        html += '<div class="accordion">';
+        e.sections.forEach(s => {
+            const n = count(s), isOpen = openSections.has(s);
+            html += `<div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button ${isOpen ? '' : 'collapsed'}" type="button" data-lm-acc="${s}" aria-expanded="${isOpen}">
+                        <i class="bi ${META[s].icon}"></i><span class="fw-semibold">${META[s].label}</span>
+                        <span class="badge ${n ? 'bg-accent' : 'text-bg-secondary'} lm-summary">${n ? `${n} vinculad${n === 1 ? 'o' : 'os'}` : 'nenhum'}</span>
+                        <span class="text-muted lm-summary ms-auto me-2">${e.card[s] === '1' ? 'máx. 1' : 'vários'}</span>
+                    </button>
+                </h2>
+                <div class="accordion-collapse collapse ${isOpen ? 'show' : ''}">
+                    <div class="accordion-body d-flex flex-column gap-2">${SECTION[s](e.card[s])}</div>
+                </div>
+            </div>`;
+        });
+        bodyEl.innerHTML = html + '</div>';
+        wire();
+    }
+
+    // ── Prioridade (card e lista: uma só) ───────────────────────────
+    function rankSection() {
+        const p = D.rank_partner;
+        return `<div>
+            <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-grid-3x3-gap"></i><span class="fw-semibold small">Prioridade (Eisenhower)</span>
+                <button type="button" class="btn btn-sm btn-link text-muted p-0 ms-auto" data-lm-rank="">Sem prioridade</button></div>
+            ${p ? `<div class="small text-info mb-2"><i class="bi bi-arrow-left-right"></i> Sincronizada com ${p.kind === 'card' ? 'o card' : 'a lista'} <strong>${esc(p.name)}</strong>: mudar aqui muda lá.</div>` : ''}
+            <div class="d-grid gap-1" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+                ${RANKS.map(r => `<button type="button" class="btn btn-sm btn-outline-${r.c} ${D.rank === r.r ? 'active' : ''} d-flex flex-column align-items-center py-2" data-lm-rank="${r.r}">
+                    <span><i class="bi ${r.i}"></i> ${r.l}</span><span class="small" style="opacity: .75;">${r.s}</span></button>`).join('')}
+            </div>
+        </div>`;
+    }
+
+    // ── Nota ou pasta (slot único) ──────────────────────────────────
+    function slotRow(item) {
+        const isF = item.kind === 'folder';
+        return `<div class="lm-row d-flex align-items-center gap-2 flex-wrap">
+            <i class="bi ${isF ? 'bi-folder2-open' : (item.icon || 'bi-file-text')} text-${colorOrAccent(item.color)}"></i>
+            <div class="flex-grow-1 overflow-hidden" style="min-width: 8rem;">
+                <div class="text-truncate fw-semibold small">${esc(item.title)}</div>
+                <div class="text-muted lm-sub">${isF ? `Pasta · ${item.note_count} notas (as que entrarem depois também contam)` : 'Nota'}</div>
+            </div>
+            ${badge('nota')}${openBtn(item.kind, item.id)}${xBtn(`data-lm-unlink="${item.kind}:${item.id}"`)}
+        </div>`;
+    }
+    function secNota() {
+        const filters = [['all', 'Tudo'], ['note', 'Notas'], ['folder', 'Pastas']];
+        return `${D.nota_via_tasklist ? '<div class="small text-info"><i class="bi bi-link-45deg"></i> Card ligado a uma lista: a nota/pasta é a da lista.</div>' : ''}
+            ${D.nota ? slotRow(D.nota) : ''}
+            <div class="d-flex gap-2 flex-wrap">
+                <input type="search" class="form-control form-control-sm" style="flex: 1 1 12rem;" data-lm-search="nota" placeholder="${D.nota ? 'Trocar por outra nota ou pasta…' : 'Buscar nota ou pasta…'}" aria-label="Buscar nota ou pasta">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar">
+                    ${filters.map(([k, l]) => `<input type="radio" class="btn-check" name="lmNF" id="lmNF${k}" ${noteFilter === k ? 'checked' : ''} data-lm-nfilter="${k}"><label class="btn btn-outline-secondary" for="lmNF${k}">${l}</label>`).join('')}
+                </div>
+            </div>
+            <div class="list-group list-group-flush lm-list" data-lm-results="nota"></div>
+            <div class="d-flex gap-2">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="nota" placeholder="Nome da nova nota ou pasta" aria-label="Nome da nova nota ou pasta">
+                <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-lm-create="note" title="Criar nota e vincular"><i class="bi bi-file-earmark-plus"></i> Nota</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-lm-create="folder" title="Criar pasta e vincular"><i class="bi bi-folder-plus"></i> Pasta</button>
+            </div>`;
+    }
+    function resultsNota(q) {
+        const folders = cache.folders.filter(f => !q || f.name.toLowerCase().includes(q))
+            .map(f => ({ kind: 'folder', id: f.id, title: f.name, color: f.color, sub: `${cache.notes.filter(n => n.folder_id === f.id).length} notas` }));
+        const notes = cache.notes.filter(n => !q || n.title.toLowerCase().includes(q)).map(n => {
+            const f = cache.folders.find(x => x.id === n.folder_id);
+            return { kind: 'note', id: n.id, title: n.title, color: n.color, sub: f ? `em ${f.name}` : 'sem pasta' };
+        });
+        const items = noteFilter === 'note' ? notes : noteFilter === 'folder' ? folders : [...folders, ...notes];
+        return items.slice(0, 40).map(it => `
+            <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-lm-pick="${it.kind}:${it.id}">
+                <i class="bi ${it.kind === 'folder' ? 'bi-folder2' : 'bi-file-text'} text-${colorOrAccent(it.color)} flex-shrink-0"></i>
+                <span class="text-truncate flex-grow-1">${esc(it.title)}</span>
+                <span class="text-muted small text-truncate flex-shrink-0" style="max-width: 40%;">${esc(it.sub)}</span>
+                <span class="badge text-bg-${it.kind === 'folder' ? 'info' : 'secondary'} lm-kind flex-shrink-0">${it.kind === 'folder' ? 'pasta' : 'nota'}</span>
+            </button>`).join('');
+    }
+
+    // ── Pasta da nota (1) ───────────────────────────────────────────
+    function secPasta() {
+        const f = D.pasta;
+        return `${f ? `<div class="lm-row d-flex align-items-center gap-2 flex-wrap">
+                <i class="bi ${f.icon || 'bi-folder2'} text-${colorOrAccent(f.color)}"></i>
+                <div class="flex-grow-1 overflow-hidden"><div class="text-truncate fw-semibold small">${esc(f.title)}</div><div class="text-muted lm-sub">${f.note_count} notas</div></div>
+                ${badge('pasta')}${openBtn('folder', f.id)}${xBtn(`data-lm-unlink="folder:${f.id}"`, 'Tirar da pasta')}
+            </div>` : '<div class="small text-muted">Nota solta (sem pasta).</div>'}
+            <input type="search" class="form-control form-control-sm" data-lm-search="pasta" placeholder="${f ? 'Mover pra outra pasta…' : 'Colocar numa pasta…'}" aria-label="Buscar pasta">
+            <div class="list-group list-group-flush lm-list" data-lm-results="pasta"></div>
+            <div class="d-flex gap-2">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="pasta" placeholder="Nome da nova pasta" aria-label="Nome da nova pasta">
+                <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="folder"><i class="bi bi-folder-plus"></i> Criar e mover</button>
+            </div>`;
+    }
+    function resultsPasta(q) {
+        return cache.folders.filter(f => (!D.pasta || f.id !== D.pasta.id) && (!q || f.name.toLowerCase().includes(q))).map(f => `
+            <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-lm-pick="folder:${f.id}">
+                <i class="bi ${f.icon || 'bi-folder2'} text-${colorOrAccent(f.color)} flex-shrink-0"></i><span class="text-truncate flex-grow-1">${esc(f.name)}</span>
+            </button>`).join('');
+    }
+
+    // ── Notas da pasta (N) ──────────────────────────────────────────
+    function secNotas() {
+        return `<div class="d-flex flex-column gap-1 lm-list">${(D.notas || []).map(n => `
+                <div class="lm-row d-flex align-items-center gap-2">
+                    <i class="bi ${n.icon || 'bi-file-text'} text-${colorOrAccent(n.color)}"></i>
+                    <span class="flex-grow-1 small fw-semibold text-truncate">${esc(n.title)}</span>
+                    ${badge('notas')}${openBtn('note', n.id)}${xBtn(`data-lm-unlink="note:${n.id}"`, 'Tirar da pasta')}
+                </div>`).join('') || '<div class="small text-muted">Pasta vazia.</div>'}</div>
+            <input type="search" class="form-control form-control-sm" data-lm-search="notas" placeholder="Trazer nota pra esta pasta…" aria-label="Buscar nota">
+            <div class="list-group list-group-flush lm-list" data-lm-results="notas"></div>
+            <div class="d-flex gap-2">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="notas" placeholder="Título da nova nota" aria-label="Título da nova nota">
+                <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="note-in-folder"><i class="bi bi-file-earmark-plus"></i> Criar aqui</button>
+            </div>`;
+    }
+    function resultsNotas(q) {
+        const inside = new Set((D.notas || []).map(n => n.id));
+        return cache.notes.filter(n => !inside.has(n.id) && (!q || n.title.toLowerCase().includes(q))).slice(0, 40).map(n => {
+            const f = cache.folders.find(x => x.id === n.folder_id);
+            return `<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-lm-pick="note:${n.id}">
+                <i class="bi bi-file-text flex-shrink-0"></i><span class="text-truncate flex-grow-1">${esc(n.title)}</span>
+                <span class="text-muted small text-truncate flex-shrink-0" style="max-width: 45%;">${f ? 'sai de ' + esc(f.name) : 'sem pasta'}</span></button>`;
+        }).join('');
+    }
+
+    // ── Eventos ─────────────────────────────────────────────────────
+    function secEvento(card) {
+        if (K === 'card' && D.evento_blocked) {
+            const ev = (D.evento || [])[0];
+            return `<div class="small text-info"><i class="bi bi-link-45deg"></i> Card ligado à lista <strong>${esc(D.evento_blocked)}</strong>: o prazo é o da lista.</div>
+                ${ev ? `<div class="lm-row d-flex align-items-center gap-2 flex-wrap" style="opacity: .8;">
+                    <i class="bi bi-calendar-event"></i>
+                    <div class="flex-grow-1 overflow-hidden"><div class="text-truncate fw-semibold small">${esc(ev.name)}</div><div class="text-muted lm-sub">${fmtDate(ev.date)}${ev.time ? ' · ' + ev.time : ''} · herdado</div></div>
+                    <span class="badge lm-rule text-bg-danger"><i class="bi bi-link"></i> prazo da lista</span>${openBtn('event', ev.id)}
+                </div>` : '<div class="small text-muted">A lista não tem prazo.</div>'}`;
+        }
+        const owner = OWNERS.includes(K);
+        const rows = (D.evento || []).map(ev => `
+            <div class="lm-row d-flex align-items-center gap-2 flex-wrap">
+                <i class="bi ${ev.icon || 'bi-calendar-event'}"></i>
+                <div class="flex-grow-1 overflow-hidden" style="min-width: 8rem;">
+                    <div class="text-truncate fw-semibold small">${esc(ev.name)}</div>
+                    <div class="text-muted lm-sub">${fmtDate(ev.date)}${ev.time ? ' · ' + ev.time : ''}${ev.recurrence_enabled ? ' · repete' : ''}</div>
+                </div>
+                ${badge('evento')}${openBtn('event', ev.id)}${xBtn(`data-lm-unlink="event:${ev.id}"`, owner ? 'Tirar o prazo (apaga o evento)' : 'Desvincular')}
+            </div>`).join('');
+        const full = card === '1' && (D.evento || []).length >= 1;
+        return `${rows}
+            ${owner ? '<div class="small text-muted">Aqui o evento é o <strong>prazo</strong>: ele passa a pertencer a este objeto. Recorrência se edita no evento (botão abrir).</div>' : ''}
+            ${full ? '' : `
+            <input type="search" class="form-control form-control-sm" data-lm-search="evento" placeholder="Associar evento existente…" aria-label="Buscar evento">
+            <div class="list-group list-group-flush lm-list" data-lm-results="evento"></div>
+            <div class="border border-dashed rounded p-2" style="border-style: dashed !important;">
+                <div class="small fw-semibold mb-2"><i class="bi bi-plus-lg"></i> Criar evento e vincular</div>
+                <div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));">
+                    <input type="text" class="form-control form-control-sm" data-lm-ev="name" placeholder="Nome" aria-label="Nome do evento" value="${owner && opts.title ? esc(opts.title) : ''}">
+                    <input type="date" class="form-control form-control-sm" data-lm-ev="date" aria-label="Data" value="${new Date().toISOString().slice(0, 10)}">
+                    <input type="time" class="form-control form-control-sm" data-lm-ev="time" aria-label="Hora (opcional)">
+                </div>
+                <button type="button" class="btn btn-sm btn-accent mt-2" data-lm-create="event">Criar e vincular</button>
+            </div>`}`;
+    }
+    function resultsEvento(q) {
+        const linked = new Set((D.evento || []).map(e => e.id));
+        const owner = OWNERS.includes(K);
+        return cache.events.filter(e => !linked.has(e.id) && (!q || e.name.toLowerCase().includes(q))).slice(0, 40).map(e => {
+            const blocked = owner && e.prazo_of ? `prazo de ${e.prazo_of.name}` : null;
+            return `<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-lm-pick="event:${e.id}" ${blocked ? 'disabled' : ''}>
+                <i class="bi ${e.icon || 'bi-calendar-event'} flex-shrink-0"></i><span class="text-truncate flex-grow-1">${esc(e.name)}</span>
+                <span class="text-muted small flex-shrink-0">${blocked ? esc(blocked) : fmtDate(e.date)}</span></button>`;
+        }).join('');
+    }
+
+    // ── Tasklists (associar/criar + tarefas por fazer) ──────────────
+    function secTasklist(card) {
+        const rows = (D.tasklist || []).map(tl => {
+            const open = activeTl === tl.id;
+            return `<div class="lm-row">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-link p-0 text-body flex-shrink-0" data-lm-tltoggle="${tl.id}" aria-expanded="${open}" aria-label="Mostrar tarefas"><i class="bi ${open ? 'bi-chevron-down' : 'bi-chevron-right'}"></i></button>
+                    <i class="bi ${tl.icon || 'bi-check2-square'}"></i>
+                    <span class="flex-grow-1 small fw-semibold text-truncate" style="min-width: 6rem;">${esc(tl.name)}</span>
+                    <span class="text-muted small">${tl.done}/${tl.total}</span>
+                    ${badge('tasklist')}${openBtn('tasklist', tl.id)}${xBtn(`data-lm-unlink="tasklist:${tl.id}"`)}
+                </div>
+                ${open ? `<div class="mt-2 ps-4">
+                    <div class="small text-muted mb-1">Por fazer (${tl.open_tasks.length})</div>
+                    ${tl.open_tasks.map(t => `<div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="lmT${t.id}" data-lm-taskdone="${t.id}">
+                        <label class="form-check-label small" for="lmT${t.id}">${esc(t.name)}</label></div>`).join('') || '<div class="small text-success"><i class="bi bi-check2-all"></i> Tudo feito</div>'}
+                    <div class="d-flex gap-2 mt-1">
+                        <input type="text" class="form-control form-control-sm" placeholder="Nova tarefa…" aria-label="Nova tarefa" data-lm-tasknew="${tl.id}">
+                        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-lm-taskadd="${tl.id}" aria-label="Adicionar tarefa"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                </div>` : ''}
+            </div>`;
+        }).join('');
+        const full = card === '1' && (D.tasklist || []).length >= 1;
+        return `${rows}${full ? '' : `
+            <input type="search" class="form-control form-control-sm" data-lm-search="tasklist" placeholder="Associar lista existente…" aria-label="Buscar lista">
+            <div class="list-group list-group-flush lm-list" data-lm-results="tasklist"></div>
+            <div class="d-flex gap-2">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="tasklist" placeholder="Nome da nova lista" aria-label="Nome da nova lista" value="${K === 'card' && opts.title ? esc(opts.title) : ''}">
+                <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="tasklist"><i class="bi bi-plus-lg"></i> Criar lista</button>
+            </div>`}`;
+    }
+    function resultsTasklist(q) {
+        const linked = new Set((D.tasklist || []).map(t => t.id));
+        return cache.tasklists.filter(t => !linked.has(t.id) && (!q || t.name.toLowerCase().includes(q))).slice(0, 40).map(t => {
+            let blocked = null;
+            if (K === 'card' && t.card_id) blocked = `já está no card de ${t.project_name || 'outro projeto'}`;
+            if (K === 'event' && t.deadline) blocked = 'já tem prazo';
+            return `<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-lm-pick="tasklist:${t.id}" ${blocked ? 'disabled' : ''}>
+                <i class="bi ${t.icon || 'bi-check2-square'} flex-shrink-0"></i><span class="text-truncate flex-grow-1">${esc(t.name)}</span>
+                <span class="text-muted small flex-shrink-0">${blocked ? esc(blocked) : `${t.done_count ?? 0}/${t.task_count ?? 0}`}</span></button>`;
+        }).join('');
+    }
+
+    // ── Projetos (projeto → coluna → card) ──────────────────────────
+    function secProjeto(card) {
+        const items = D.projeto || [];
+        const rows = items.map(x => `
+            <div class="lm-row d-flex align-items-center gap-2 flex-wrap">
+                <i class="bi ${x.card_id ? 'bi-card-text' : 'bi-kanban'}"></i>
+                <div class="flex-grow-1 overflow-hidden" style="min-width: 8rem;">
+                    <div class="text-truncate fw-semibold small">${esc(x.project_name)}</div>
+                    <div class="text-muted lm-sub text-truncate">${x.card_id ? `card "${esc(x.card_name)}" · ${esc(x.column_name || '')}` : (K === 'event' ? 'prazo do projeto' : 'vínculo do projeto')}</div>
+                </div>
+                ${badge('projeto', x)}${openBtn('project', x.project_id)}
+                ${xBtn(x.card_id ? `data-lm-unlink="card:${x.card_id}"` : `data-lm-unlink="project:${x.project_id}"`, K === 'event' ? 'Tirar o prazo (apaga o evento)' : 'Desvincular')}
+            </div>`).join('');
+        if (card === '1' && items.length >= 1) return rows;
+        const targets = ENTITY[K].proj;
+        const d = projDraft || {};
+        const proj = d.detail;
+        let picker = `<div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));">
+            <select class="form-select form-select-sm" data-lm-projsel aria-label="Projeto">
+                <option value="">Associar projeto existente…</option>
+                ${cache.projects.map(p => `<option value="${p.id}" ${d.p === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+            </select>
+            ${proj && targets.includes('card') ? `<select class="form-select form-select-sm" data-lm-colsel aria-label="Coluna">
+                <option value="">Coluna…</option>
+                ${proj.columns.map(c => `<option value="${c.id}" ${d.col === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select>` : ''}
+        </div>`;
+        if (proj && targets.includes('project')) {
+            const blocked = K === 'event' && proj.deadline ? ' disabled title="O projeto já tem prazo"' : '';
+            picker += `<button type="button" class="btn btn-sm btn-outline-secondary" data-lm-projself${blocked}><i class="bi bi-kanban"></i> Vincular ao projeto <strong>${esc(proj.name)}</strong> em si${K === 'event' ? ' (prazo do projeto)' : ''}</button>`;
+        }
+        if (proj && d.col && targets.includes('card')) {
+            const col = proj.columns.find(c => c.id === d.col);
+            picker += `<div class="small text-muted">Cards em "${esc(col.name)}":</div>
+                <div class="list-group list-group-flush lm-list">${col.cards.map(c => {
+                    let blocked = null;
+                    if (K === 'tasklist' && c.tasklist_id) blocked = 'já tem lista';
+                    if (K === 'event' && c.tasklist_id) blocked = 'prazo vem da lista dele';
+                    else if (K === 'event' && c.deadline) blocked = 'já tem prazo';
+                    const rk = RANKS.find(r => r.r === c.rank);
+                    return `<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-lm-pickcard="${c.id}" ${blocked ? 'disabled' : ''}>
+                        <i class="bi bi-card-text flex-shrink-0"></i><span class="text-truncate flex-grow-1">${esc(c.name)}</span>
+                        ${rk ? `<span class="badge text-bg-${rk.c} flex-shrink-0">${rk.l}</span>` : ''}
+                        ${blocked ? `<span class="text-muted small flex-shrink-0">${blocked}</span>` : ''}</button>`;
+                }).join('') || '<div class="text-muted small p-2">Coluna vazia.</div>'}</div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-lm-newcard><i class="bi bi-plus-lg"></i> Criar card novo em "${esc(col.name)}"</button>`;
+        }
+        return `${rows}${picker}
+            <div class="d-flex gap-2">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="projeto" placeholder="Nome do novo projeto" aria-label="Nome do novo projeto">
+                <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="project"><i class="bi bi-plus-lg"></i> Criar projeto</button>
+            </div>`;
+    }
+
+    const SECTION = { nota: secNota, pasta: secPasta, notas: secNotas, evento: secEvento, tasklist: secTasklist, projeto: secProjeto };
+    const RESULTS = { nota: resultsNota, pasta: resultsPasta, notas: resultsNotas, evento: resultsEvento, tasklist: resultsTasklist };
+
+    // ── Eventos de interface ────────────────────────────────────────
+    const parseRef = (s) => { const [kind, id] = s.split(':'); return ref(kind, Number(id)); };
+    const nameOf = (key) => (bodyEl.querySelector(`[data-lm-newname="${key}"]`)?.value || '').trim();
+
+    function paintResults(box, key) {
+        const q = (bodyEl.querySelector(`[data-lm-search="${key}"]`)?.value || '').trim().toLowerCase();
+        box.innerHTML = RESULTS[key](q) || '<div class="text-muted small p-2">Nada encontrado.</div>';
+        box.querySelectorAll('[data-lm-pick]').forEach(b => b.addEventListener('click', () => link(parseRef(b.dataset.lmPick))));
+    }
+
+    function wire() {
+        bodyEl.querySelectorAll('[data-lm-acc]').forEach(b => b.addEventListener('click', () => {
+            const s = b.dataset.lmAcc; openSections.has(s) ? openSections.delete(s) : openSections.add(s); render();
+        }));
+        bodyEl.querySelectorAll('[data-lm-results]').forEach(box => {
+            const key = box.dataset.lmResults;
+            paintResults(box, key);
+            bodyEl.querySelector(`[data-lm-search="${key}"]`)?.addEventListener('input', () => paintResults(box, key));
+        });
+        bodyEl.querySelectorAll('[data-lm-nfilter]').forEach(r => r.addEventListener('change', () => {
+            noteFilter = r.dataset.lmNfilter;
+            const box = bodyEl.querySelector('[data-lm-results="nota"]'); if (box) paintResults(box, 'nota');
+        }));
+        bodyEl.querySelectorAll('[data-lm-unlink]').forEach(b => b.addEventListener('click', () => unlink(parseRef(b.dataset.lmUnlink))));
+
+        // prioridade
+        bodyEl.querySelectorAll('[data-lm-rank]').forEach(b => b.addEventListener('click', () => mutate(() => {
+            const rank = b.dataset.lmRank ? Number(b.dataset.lmRank) : null;
+            return api('PUT', K === 'tasklist' ? `/api/tasklists/${ID}` : `/api/cards/${ID}`, { rank });
+        })));
+
+        // criar + vincular
+        bodyEl.querySelectorAll('[data-lm-create]').forEach(b => b.addEventListener('click', () => mutate(async () => {
+            const what = b.dataset.lmCreate;
+            if (what === 'note' || what === 'folder') {
+                const key = K === 'note' ? 'pasta' : 'nota';
+                const name = nameOf(key) || (what === 'folder' ? 'Nova pasta' : 'Nova nota');
+                const created = what === 'folder'
+                    ? await api('POST', '/api/note-folders', { name })
+                    : await api('POST', '/api/notes', { title: name });
+                await api('POST', '/api/links', { a: self(), b: ref(what, created.id) });
+            } else if (what === 'note-in-folder') {
+                await api('POST', '/api/notes', { title: nameOf('notas') || 'Nova nota', folder_id: ID });
+            } else if (what === 'event') {
+                const get = (k) => bodyEl.querySelector(`[data-lm-ev="${k}"]`).value;
+                const body = { name: get('name').trim() || 'Novo evento', date_start: get('date') };
+                if (get('time')) body.time_start = get('time');
+                const ev = await api('POST', '/api/events', body);
+                await api('POST', '/api/links', { a: self(), b: ref('event', ev.id) });
+            } else if (what === 'tasklist') {
+                const tl = await api('POST', '/api/tasklists', { name: nameOf('tasklist') || 'Nova lista' });
+                await api('POST', '/api/links', { a: self(), b: ref('tasklist', tl.id) });
+                activeTl = tl.id;
+            } else if (what === 'project') {
+                const p = await api('POST', '/api/projects', { name: nameOf('projeto') || 'Novo projeto' });
+                if (ENTITY[K].proj.includes('project')) {
+                    await api('POST', '/api/links', { a: self(), b: ref('project', p.id) });
+                } else {
+                    // lista entra no board como card na 1ª coluna
+                    const detail = await api('GET', `/api/projects/${p.id}`);
+                    const card = await api('POST', `/api/columns/${detail.columns[0].id}/cards`, { name: opts.title || 'Novo card' });
+                    await api('POST', '/api/links', { a: self(), b: ref('card', card.id) });
+                }
+            }
+        })));
+
+        // mini lista de tarefas
+        bodyEl.querySelectorAll('[data-lm-tltoggle]').forEach(b => b.addEventListener('click', () => {
+            const id = Number(b.dataset.lmTltoggle); activeTl = activeTl === id ? null : id; render();
+        }));
+        bodyEl.querySelectorAll('[data-lm-taskdone]').forEach(c => c.addEventListener('change', () => mutate(() => api('POST', `/api/tasks/${c.dataset.lmTaskdone}/toggle`))));
+        const addTask = (tlId) => {
+            const input = bodyEl.querySelector(`[data-lm-tasknew="${tlId}"]`);
+            const name = input.value.trim(); if (!name) return;
+            mutate(() => api('POST', `/api/tasklists/${tlId}/tasks`, { name })).then(() => bodyEl.querySelector(`[data-lm-tasknew="${tlId}"]`)?.focus());
+        };
+        bodyEl.querySelectorAll('[data-lm-taskadd]').forEach(b => b.addEventListener('click', () => addTask(Number(b.dataset.lmTaskadd))));
+        bodyEl.querySelectorAll('[data-lm-tasknew]').forEach(i => i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') addTask(Number(i.dataset.lmTasknew)); }));
+
+        // projeto (drill-down)
+        const projSel = bodyEl.querySelector('[data-lm-projsel]');
+        if (projSel) projSel.addEventListener('change', async () => {
+            projDraft = projSel.value ? { p: Number(projSel.value), col: null, detail: await projectDetail(Number(projSel.value)) } : null;
+            render();
+        });
+        const colSel = bodyEl.querySelector('[data-lm-colsel]');
+        if (colSel) colSel.addEventListener('change', () => { projDraft.col = colSel.value ? Number(colSel.value) : null; render(); });
+        bodyEl.querySelector('[data-lm-projself]')?.addEventListener('click', () => { const p = projDraft.p; projDraft = null; link(ref('project', p)); });
+        bodyEl.querySelectorAll('[data-lm-pickcard]').forEach(b => b.addEventListener('click', () => { projDraft = null; link(ref('card', Number(b.dataset.lmPickcard))); }));
+        bodyEl.querySelector('[data-lm-newcard]')?.addEventListener('click', () => {
+            const col = projDraft.col; projDraft = null;
+            mutate(async () => {
+                const card = await api('POST', `/api/columns/${col}/cards`, { name: K === 'tasklist' && opts.title ? opts.title : 'Novo card' });
+                await api('POST', '/api/links', { a: self(), b: ref('card', card.id) });
+            });
+        });
+    }
+})();
+</script>

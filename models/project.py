@@ -24,6 +24,14 @@ class Project(Base):
 
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
 
+    # Slot de nota aceita nota OU pasta (nunca os dois): setar um zera o
+
+    # outro (ver routes/links.py). Pasta é dinâmica: valem as notas que
+
+    # estiverem nela no momento.
+
+    note_folder_id = Column(Integer, ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True)
+
     # Prazo = um Event de verdade, não uma data literal (ver models/event.py).
     event_id = Column(Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True)
 
