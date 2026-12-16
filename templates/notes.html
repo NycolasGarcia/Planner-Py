@@ -10,6 +10,7 @@
 <script src="{{ url_for('static', filename='mermaid/mermaid.min.js') }}"></script>
 <script src="{{ url_for('static', filename='highlight/highlight.min.js') }}"></script>
 <script src="{{ url_for('static', filename='easymde/easymde.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/note_toolbar.js') }}"></script>
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
 <style>
     /* ── Visão de pasta: grade de QUADRADOS ──────────────────────────
@@ -64,6 +65,17 @@
     .folder-note-new:hover { color: var(--app-accent); border-color: var(--app-accent); }
     .folder-note-new i { font-size: 1.6rem; }
     .folder-row-actions .btn { padding: .1rem .4rem; }
+    /* Nota da sidebar sendo arrastada por cima da Visão de pasta */
+    #folderView { position: relative; border-radius: .6rem; }
+    .note-drop-target { outline: .15rem dashed var(--app-accent); outline-offset: .15rem; border-radius: .5rem; }
+    #folderView.fv-drop-active { outline: .15rem dashed var(--app-accent); outline-offset: .25rem; }
+    #folderView.fv-drop-active::after {
+        content: "Soltar pra mover pra esta pasta";
+        z-index: 5;
+        position: absolute; inset: auto 0 1rem 0; margin: 0 auto; width: fit-content;
+        padding: .4rem .9rem; border-radius: 2rem;
+        background: var(--app-accent); color: #fff; font-size: .85rem; pointer-events: none;
+    }
 </style>
 {% endblock %}
 
@@ -76,7 +88,7 @@
 
         <!-- Header -->
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h1 class="display-6 fw-semibold mb-4">Notas</h1>
+            <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;">Notas</h1>
             <div class="d-flex gap-1">
                 <button class="btn btn-sm bg-accent-subtle" id="newNoteBtn">Novo</button>
                 <button class="btn btn-sm btn-outline-secondary" type="button" id="newFolderBtn" title="Nova pasta">
@@ -463,28 +475,8 @@
         autoDownloadFontAwesome: false,
         spellChecker: false,
         status: ['lines', 'words', 'cursor'],
-        toolbar: [
-            { name: 'heading', action: EasyMDE.toggleHeadingSmaller, text: 'H', title: 'Título (Ctrl+H, clique repetido aumenta o nível)' },
-            '|',
-            { name: 'bold', action: EasyMDE.toggleBold, className: 'bi bi-type-bold', title: 'Negrito (Ctrl+B)' },
-            { name: 'italic', action: EasyMDE.toggleItalic, className: 'bi bi-type-italic', title: 'Itálico (Ctrl+I)' },
-            { name: 'strikethrough', action: EasyMDE.toggleStrikethrough, className: 'bi bi-type-strikethrough', title: 'Tachado' },
-            '|',
-            { name: 'code', action: EasyMDE.toggleCodeBlock, className: 'bi bi-code-slash', title: 'Código (Ctrl+Alt+C)' },
-            { name: 'quote', action: EasyMDE.toggleBlockquote, className: 'bi bi-blockquote-left', title: "Citação (Ctrl+')" },
-            { name: 'unordered-list', action: EasyMDE.toggleUnorderedList, className: 'bi bi-list-ul', title: 'Lista (Ctrl+L)' },
-            { name: 'ordered-list', action: EasyMDE.toggleOrderedList, className: 'bi bi-list-ol', title: 'Lista numerada (Ctrl+Alt+L)' },
-            { name: 'check-list', action: EasyMDE.toggleCheckList, className: 'bi bi-check2-square', title: 'Checklist (Shift+Ctrl+L)' },
-            '|',
-            { name: 'link', action: EasyMDE.drawLink, className: 'bi bi-link-45deg', title: 'Link (Ctrl+K)', noMobile: true },
-            { name: 'image', action: EasyMDE.drawImage, className: 'bi bi-image', title: 'Imagem (Ctrl+Alt+I)', noMobile: true },
-            { name: 'table', action: EasyMDE.drawTable, className: 'bi bi-table', title: 'Tabela', noMobile: true },
-            { name: 'horizontal-rule', action: EasyMDE.drawHorizontalRule, className: 'bi bi-dash-lg', title: 'Linha horizontal' },
-            '|',
-            { name: 'preview', action: async (editor) => { await saveIfDirty(); EasyMDE.togglePreview(editor); }, className: 'bi bi-eye', title: 'Preview (Ctrl+P)', noDisable: true },
-            { name: 'side-by-side', action: async (editor) => { await saveIfDirty(); EasyMDE.toggleSideBySide(editor); }, className: 'bi bi-layout-split', title: 'Lado a lado (F9)', noDisable: true, noMobile: true },
-            { name: 'fullscreen', action: EasyMDE.toggleFullScreen, className: 'bi bi-arrows-fullscreen', title: 'Tela cheia (F11)', noDisable: true },
-        ],
+        // mesma toolbar do painel de notas do board (static/js/note_toolbar.js)
+        toolbar: noteEditorToolbar({ beforeToggle: saveIfDirty }),
         previewRender(plainText, previewEl) {
             const html = marked.parse(plainText || '');
             // EasyMDE só torna o container de preview visível (display:block) DEPOIS
@@ -942,7 +934,109 @@
     let noteSortables = [];
     let folderSortables = [];
 
+    // ── Mover nota entre lista e Visão de pasta (nos 2 sentidos) ─────────
+    // Sidebar e grade da pasta são Sortables separados; o que cruza de um
+    // pro outro é decidido pela posição do ponteiro ao soltar
+    // (elementFromPoint — o "fantasma" do Sortable em modo fallback tem
+    // pointer-events:none, então não atrapalha). Funciona igual com mouse
+    // e toque, sem depender de drag&drop HTML5 nativo:
+    //  - nota da sidebar → Visão de pasta aberta: entra na pasta
+    //  - nota da sidebar → cabeçalho de outra pasta (aberta ou fechada)
+    //  - nota da grade → pasta da sidebar (cabeçalho ou lista aberta) ou
+    //    área de notas soltas (sai da pasta; Fixadas/Outros define o pin)
+    let noteDrag = null;   // { id, source: 'sidebar'|'grid', x, y, target }
+
+    const SIDEBAR_FOLDER = '#pinnedFoldersList > [data-folder-id], #othersFoldersList > [data-folder-id]';
+
+    function resolveNoteDropTarget(x, y) {
+        if (!noteDrag || x == null) return null;
+        const el = document.elementFromPoint(x, y);
+        const note = allNotes.find(n => n.id === noteDrag.id);
+        if (!el || !note) return null;
+        let t = null;
+        if (noteDrag.source === 'sidebar') {
+            if (viewFolderId != null && el.closest('#folderView')) {
+                t = { folderId: viewFolderId, el: document.getElementById('folderView') };
+            } else {
+                // só o cabeçalho: dentro da lista aberta o Sortable já resolve
+                const head = el.closest('#pinnedFoldersList > [data-folder-id] > .btn, #othersFoldersList > [data-folder-id] > .btn');
+                if (head) t = { folderId: parseInt(head.parentElement.dataset.folderId, 10), el: head.parentElement };
+            }
+        } else {
+            const folderEl = el.closest(SIDEBAR_FOLDER);
+            const section = el.closest('#pinnedSection, #othersSection');
+            if (folderEl) {
+                t = { folderId: parseInt(folderEl.dataset.folderId, 10), el: folderEl };
+            } else if (section) {
+                const pinned = section.id === 'pinnedSection';
+                t = { folderId: null, pinned, el: section };
+                if (note.folder_id == null && note.is_pinned === pinned) return null;
+                return t;
+            }
+        }
+        if (!t || t.folderId === note.folder_id) return null;
+        return t;
+    }
+
+    function setNoteDropHighlight(t) {
+        document.querySelectorAll('.note-drop-target').forEach(e => e.classList.remove('note-drop-target'));
+        document.getElementById('folderView').classList.remove('fv-drop-active');
+        if (!t) return;
+        if (t.el.id === 'folderView') t.el.classList.add('fv-drop-active');
+        else t.el.classList.add('note-drop-target');
+    }
+
+    function trackNoteDrag(e) {
+        if (!noteDrag) return;
+        const p = (e.touches && e.touches[0]) || e;
+        if (p.clientX == null) return;
+        noteDrag.x = p.clientX;
+        noteDrag.y = p.clientY;
+        noteDrag.target = resolveNoteDropTarget(noteDrag.x, noteDrag.y);
+        setNoteDropHighlight(noteDrag.target);
+    }
+
+    function startNoteDrag(evt, source) {
+        const id = parseInt(source === 'grid' ? evt.item.dataset.fvNote : evt.item.dataset.id, 10);
+        noteDrag = { id, source, x: null, y: null, target: null };
+        document.addEventListener('pointermove', trackNoteDrag, true);
+        document.addEventListener('mousemove', trackNoteDrag, true);
+        document.addEventListener('touchmove', trackNoteDrag, { capture: true, passive: true });
+    }
+
+    // Devolve true quando a nota foi movida pra outra pasta/área (aí o
+    // chamador NÃO grava a reordenação do container de origem).
+    function finishNoteDrag(evt) {
+        if (!noteDrag) return false;
+        document.removeEventListener('pointermove', trackNoteDrag, true);
+        document.removeEventListener('mousemove', trackNoteDrag, true);
+        document.removeEventListener('touchmove', trackNoteDrag, { capture: true });
+        const oe = evt.originalEvent;
+        const p = oe && ((oe.changedTouches && oe.changedTouches[0]) || oe);
+        const target = (p && p.clientX != null) ? resolveNoteDropTarget(p.clientX, p.clientY) || noteDrag.target : noteDrag.target;
+        const id = noteDrag.id;
+        noteDrag = null;
+        setNoteDropHighlight(null);
+        if (!target) return false;
+        moveNoteTo(id, target);
+        return true;
+    }
+
+    async function moveNoteTo(id, target) {
+        const patch = { folder_id: target.folderId };
+        if ('pinned' in target) patch.is_pinned = target.pinned;
+        await fetch('/api/notes/' + id, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+        });
+        if (target.folderId != null) expandedFolderIds.add(target.folderId);
+        await loadNotes();
+        if (viewFolderId != null) renderFolderView();
+    }
+
     function onNoteDragEnd(evt) {
+        // Solto na Visão de pasta / cabeçalho de pasta: a nota já foi
+        // movida — reordenar a origem regravaria a pasta antiga por cima.
+        if (finishNoteDrag(evt)) { renderSidebar(); return; }
         const container = evt.to;
         const ids = Array.from(container.children).map(el => parseInt(el.dataset.id, 10));
         const payload = { order: ids };
@@ -1029,6 +1123,13 @@
                 group: 'notes',
                 animation: 150,
                 disabled: searchActive || selectMode,
+                // modo ponteiro (igual a grade da pasta): mais confiável no
+                // QtWebEngine/toque e permite soltar fora das listas
+                forceFallback: true,
+                fallbackTolerance: 5,
+                delay: 150,
+                delayOnTouchOnly: true,
+                onStart: (evt) => startNoteDrag(evt, 'sidebar'),
                 onEnd: onNoteDragEnd,
             }));
         });
@@ -1531,7 +1632,8 @@
             const res   = await fetch('/api/notes', {
                 method:  'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ title, text }),
+                // solto com a Visão de pasta aberta = já entra nessa pasta
+                body:    JSON.stringify({ title, text, folder_id: viewFolderId }),
             });
             if (res.ok) {
                 const note = await res.json();
@@ -1563,31 +1665,10 @@
         document.getElementById('noteEditorWrap').style.setProperty('--notes-preview-font-family', previewFontFamily);
     }
 
-    // 'top'/'bottom' força a classe pra sempre; 'auto' segue a largura da
-    // tela ao vivo (matchMedia reage a resize/rotação, não só no load).
-    const toolbarPosition = SETTINGS['notas.toolbar_position'] || 'auto';
+    // Posição da toolbar (Settings > Notas) + toque na toolbar sem roubar
+    // o foco do editor: static/js/note_toolbar.js, igual no board.
     const noteEditorWrapEl = document.getElementById('noteEditorWrap');
-    const mobileMq = window.matchMedia('(max-width: 991.98px)');
-    if (toolbarPosition === 'bottom') {
-        noteEditorWrapEl.classList.add('toolbar-bottom');
-    } else if (toolbarPosition === 'auto') {
-        const syncToolbarPosition = () => noteEditorWrapEl.classList.toggle('toolbar-bottom', mobileMq.matches);
-        syncToolbarPosition();
-        mobileMq.addEventListener('change', syncToolbarPosition);
-    }
-
-    // Tocar num botão da toolbar tira o foco do CodeMirror por padrão —
-    // é a ação padrão do navegador ao apertar (mousedown) qualquer
-    // elemento focável, ANTES do próprio clique disparar. No mobile isso
-    // fecha o teclado (e, com o floating acima, também colapsa a toolbar
-    // de volta pro fluxo normal) no meio do toque, antes da formatação
-    // rodar. Os botões não precisam de foco próprio pra funcionar (as
-    // ações do EasyMDE manipulam o CodeMirror direto via API, focado ou
-    // não) — cancelar só essa ação padrão no mousedown resolve sem
-    // quebrar nada, o click/a ação continuam disparando normalmente.
-    noteEditorWrapEl.addEventListener('mousedown', (e) => {
-        if (e.target.closest('.editor-toolbar')) e.preventDefault();
-    });
+    applyNoteToolbarPosition(noteEditorWrapEl);
 
     // Enquanto o editor está com foco, gruda a toolbar acima do teclado
     // virtual em vez de deixar o fluxo normal da página escondê-la atrás
@@ -1799,9 +1880,12 @@
                 if (evt.related.classList.contains('folder-note-new')) return false;
                 return evt.related.dataset.pinned === evt.dragged.dataset.pinned;
             },
-            onEnd: () => {
+            onStart: (evt) => startNoteDrag(evt, 'grid'),
+            onEnd: (evt) => {
                 _fvJustDragged = true;
                 setTimeout(() => { _fvJustDragged = false; }, 50);
+                // solta numa pasta/área da sidebar: move em vez de reordenar
+                if (finishNoteDrag(evt)) { renderFolderView(); return; }
                 const order = [...grid.querySelectorAll('[data-fv-note]')].map(el => parseInt(el.dataset.fvNote));
                 persistNoteReorder({ order });
             },

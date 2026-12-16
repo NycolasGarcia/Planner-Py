@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='easymde/theme.css') }}">
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
 <script src="{{ url_for('static', filename='easymde/easymde.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/note_toolbar.js') }}"></script>
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
 <style>
     /* Header segue o MESMO padrão de Notas/Tasks (cor/ícone/vínculos/pin/
@@ -113,20 +114,106 @@
         flex: 1 1 auto;
         min-height: 220px;
     }
-    #projectNotesTabs .nav-link {
-        --bs-nav-link-color: var(--bs-secondary-color);
+    /* Filtro (Todos / Projeto / colunas) e lista de notas: chips em
+       outline na cor da origem, preenchidos quando marcados. Cada linha
+       rola na horizontal em vez de quebrar (cabe em tela estreita). */
+    .pn-row {
+        display: flex;
+        gap: .4rem;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        padding-bottom: .25rem;
+    }
+    .pn-chip {
+        --pn-color: var(--app-accent);
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        flex-shrink: 0;
+        white-space: nowrap;
+        border: 1px solid var(--pn-color);
+        color: var(--pn-color);
+        background: transparent;
+        border-radius: 2rem;
+        padding: .2rem .75rem;
+        font-size: .85rem;
+        cursor: pointer;
+        transition: background-color .12s ease, color .12s ease;
+    }
+    .pn-chip:hover { background: color-mix(in srgb, var(--pn-color) 15%, transparent); }
+    .btn-check:checked + .pn-chip,
+    .pn-chip.active { background: var(--pn-color); color: #fff; }
+    .btn-check:disabled + .pn-chip { opacity: .4; cursor: default; background: transparent; }
+    .btn-check:focus-visible + .pn-chip,
+    .pn-note button:focus-visible { outline: .15rem solid var(--pn-color); outline-offset: .15rem; }
+    .pn-count {
+        font-size: .75em;
+        padding: 0 .4em;
+        border-radius: 1em;
+        background: color-mix(in srgb, currentColor 18%, transparent);
+    }
+    /* Nota: chip com cantos menos redondos; o ícone de pasta (nota que veio
+       de uma pasta vinculada) é um link à parte, dentro do mesmo chip. */
+    .pn-note { border-radius: .4rem; padding: 0; overflow: hidden; }
+    .pn-note button {
+        all: unset;
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        padding: .25rem .7rem;
         cursor: pointer;
     }
-    /* Ícone-link da pasta (nota que veio de uma pasta vinculada), colado
-       à esquerda da aba e pintado junto quando ela está ativa. */
-    #projectNotesTabs .pn-folder-link {
-        color: var(--bs-secondary-color);
-        padding: .5rem .2rem .5rem .6rem;
-        border-radius: var(--bs-border-radius) 0 0 var(--bs-border-radius);
+    .pn-note .pn-folder-link {
+        color: inherit;
+        padding: .25rem 0 .25rem .6rem;
+        opacity: .8;
     }
-    #projectNotesTabs .pn-folder-link + .nav-link { padding-left: .35rem; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-    #projectNotesTabs .pn-folder-link:hover { color: var(--app-accent); }
-    #projectNotesTabs .pn-tab-active .pn-folder-link { background-color: var(--app-accent); color: #fff; }
+    .pn-note .pn-folder-link:hover { opacity: 1; }
+    .pn-note .pn-folder-link + button { padding-left: .3rem; }
+    /* ── Quadrante "Tarefas" ───────────────────────────────────────────
+       [kanban][tarefas]
+       [notas ][tarefas]
+       Desktop: coluna da direita na altura toda, largura arrastável
+       (--tasks-w, em % do espaço). Abaixo de lg vira um bloco embaixo
+       das notas e a área rola. */
+    #projectWorkspace { min-height: 0; }
+    #projectMainCol { min-width: 0; min-height: 0; }
+    #projectTasksPanel {
+        flex: 0 0 var(--tasks-w, 28%);
+        min-width: 16rem;
+        max-width: 60%;
+        min-height: 0;
+    }
+    #projectSplitHandle, #projectVSplitHandle { touch-action: none; }
+    #projectVSplitHandle {
+        width: .375rem;
+        flex-shrink: 0;
+        cursor: col-resize;
+        background: var(--bs-border-color);
+        border-radius: .25rem;
+    }
+    #projectVSplitHandle:hover,
+    #projectVSplitHandle.dragging { background: var(--app-accent); }
+    @media (max-width: 991.98px) {
+        #projectWorkspace { overflow-y: auto; }
+        #projectMainCol { flex: 0 0 auto !important; min-height: 80vh; }
+        #projectTasksPanel { flex: 0 0 auto; min-width: 0; max-width: none; min-height: 60vh; }
+    }
+    .pt-list-dot { width: .7rem; height: .7rem; border-radius: 50%; flex-shrink: 0; background: var(--pt-color); }
+    #ptListMenu { max-height: 50vh; overflow-y: auto; width: 100%; }
+    #ptListMenu .dropdown-item { white-space: normal; }
+    .pt-progress { height: .5rem; background: var(--bs-tertiary-bg); }
+    .pt-progress > div { height: 100%; background: var(--pt-color, var(--app-accent)); transition: width .25s ease; }
+    .pt-task {
+        border-left: .25rem solid var(--pt-rank, transparent) !important;
+        background: var(--bs-body-bg);
+    }
+    .pt-task .pt-grip { cursor: grab; color: var(--bs-secondary-color); }
+    .pt-task.sortable-ghost { opacity: .35; }
+    .pt-task.done .pt-name { text-decoration: line-through; color: var(--bs-secondary-color); }
+    .pt-task .form-check-input { cursor: pointer; margin-top: 0; }
+    .pt-task .form-check-input:checked { background-color: var(--pt-color, var(--app-accent)); border-color: var(--pt-color, var(--app-accent)); }
+
     /* Reaproveita o #noteEditorWrap de templates/notes.html (mesmo ID,
        página diferente) — herda de graça o CSS de static/easymde/theme.css
        sem duplicar regra nenhuma aqui. */
@@ -242,6 +329,9 @@
          (removido — não tinha uso visual em lugar nenhum do board). -->
     <input type="hidden" id="colColorValue">
 
+    <div id="projectWorkspace" class="d-flex flex-column flex-lg-row gap-3 flex-grow-1">
+    <div id="projectMainCol" class="d-flex flex-column flex-grow-1">
+
     <!-- BOARD: altura limitada (ver #projectBoardWrap no CSS) — sobra
          espaço pro painel de notas relacionadas logo abaixo. Smart-grid:
          colunas + botão "Nova coluna" dividem a largura em partes iguais
@@ -252,27 +342,93 @@
 
     <hr id="projectSplitHandle" title="Arraste pra redimensionar">
 
-    <!-- NOTAS RELACIONADAS: nota do projeto + notas das tasklists
-         vinculadas a cards — modo preview por padrão, com opção de
-         editar de verdade (mesma lib do módulo Notas). -->
-    <div id="projectNotesPanel" class="d-flex flex-column d-none">
+    <!-- NOTAS RELACIONADAS: nota/pasta do projeto + as de cada card.
+         Filtro por origem (Todos / Projeto / coluna), notas coloridas pela
+         coluna do card de onde vêm. Editor = mesma toolbar de Notas. -->
+    <div id="projectNotesPanel" class="d-flex flex-column">
 
-        <div class="d-flex align-items-center justify-content-between mb-2 flex-shrink-0 flex-wrap gap-2">
-            <h2 class="fw-semibold mb-0 d-flex align-items-center gap-2" style="font-size: 1.1rem;">
-                <i class="bi bi-journals"></i> Notas relacionadas
-            </h2>
-            <button class="btn btn-sm btn-outline-secondary flex-shrink-0" type="button" id="projectNotesEditToggle">
-                <i class="bi bi-pencil"></i> Editar
-            </button>
+        <h2 class="fw-semibold mb-2 d-flex align-items-center gap-2 flex-shrink-0" style="font-size: 1.1rem;">
+            <i class="bi bi-journals"></i> Notas
+        </h2>
+
+        <!-- Mesmo aviso do quadrante Tarefas: diz o que fazer pra aparecer algo aqui -->
+        <div id="pnEmpty" class="d-none flex-grow-1 d-flex flex-column align-items-center justify-content-center text-center text-muted gap-2 p-3 border rounded">
+            <i class="bi bi-journal-text" style="font-size: 2.5rem;"></i>
+            <p class="mb-0 small">Nenhuma nota vinculada a este projeto.</p>
+            <p class="mb-0 small">Abra <i class="bi bi-bezier2"></i> Vínculos (do projeto ou de um cartão) &rsaquo; Nota, pra ela aparecer aqui.</p>
         </div>
 
-        <ul class="nav nav-pills gap-1 mb-2 flex-shrink-0 flex-wrap" id="projectNotesTabs"></ul>
+        <div id="pnContent" class="d-flex flex-column flex-grow-1" style="min-height: 0;">
+
+        <div class="pn-row mb-1 flex-shrink-0" id="projectNotesFilters" role="radiogroup" aria-label="Filtrar notas por origem"></div>
+        <div class="pn-row mb-2 flex-shrink-0" id="projectNotesTabs" role="tablist" aria-label="Notas do projeto"></div>
 
         <div id="noteEditorWrap" class="flex-grow-1">
             <textarea id="projectNotesContent"></textarea>
         </div>
+        </div><!-- /#pnContent -->
 
     </div>
+
+    </div><!-- /#projectMainCol -->
+
+    <div id="projectVSplitHandle" class="d-none d-lg-block" title="Arraste pra redimensionar" role="separator" aria-orientation="vertical"></div>
+
+    <!-- TAREFAS: listas vinculadas aos cards do projeto. Uma por
+         vez (dropdown), com progresso, e a lista em si: ordenar, criar e
+         concluir sem sair do board. -->
+    <aside id="projectTasksPanel" class="d-flex flex-column" aria-label="Tarefas do projeto">
+        <h2 class="fw-semibold mb-2 d-flex align-items-center gap-2 flex-shrink-0" style="font-size: 1.1rem;">
+            <i class="bi bi-check2-square"></i> Tarefas
+        </h2>
+
+        <div id="ptEmpty" class="d-none flex-grow-1 d-flex flex-column align-items-center justify-content-center text-center text-muted gap-2 p-3 border rounded">
+            <i class="bi bi-card-checklist" style="font-size: 2.5rem;"></i>
+            <p class="mb-0 small">Nenhum cartão deste projeto tem lista de tarefas.</p>
+            <p class="mb-0 small">Abra um cartão &rsaquo; <i class="bi bi-bezier2"></i> Vínculos &rsaquo; Lista, pra ela aparecer aqui.</p>
+        </div>
+
+        <div id="ptContent" class="d-flex flex-column flex-grow-1" style="min-height: 0;">
+            <div class="d-flex gap-1 mb-2 flex-shrink-0">
+                <div class="dropdown flex-grow-1" style="min-width: 0;">
+                    <button class="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center gap-2 text-start" type="button"
+                            id="ptListBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Escolher lista">
+                        <span class="pt-list-dot" id="ptListBtnDot"></span>
+                        <span class="flex-grow-1 text-truncate" id="ptListBtnLabel"></span>
+                        <span id="ptListBtnRank" class="d-flex"></span>
+                        <i class="bi bi-chevron-down flex-shrink-0"></i>
+                    </button>
+                    <ul class="dropdown-menu" id="ptListMenu"></ul>
+                </div>
+                <a class="btn btn-sm btn-outline-secondary flex-shrink-0" id="ptOpenInTasks" href="#" title="Abrir em Tarefas" aria-label="Abrir em Tarefas">
+                    <i class="bi bi-box-arrow-up-right"></i>
+                </a>
+            </div>
+
+            <div class="mb-3 flex-shrink-0">
+                <div class="rounded-pill overflow-hidden pt-progress" id="ptProgress" role="progressbar" aria-label="Progresso da lista"><div></div></div>
+                <div class="small text-muted mt-1" id="ptProgressLabel"></div>
+            </div>
+
+            <div class="flex-grow-1 overflow-y-auto" style="min-height: 0;">
+                <div id="ptPending"></div>
+                <div id="ptDoneSection" class="d-none mt-2">
+                    <button class="btn btn-sm btn-link text-muted text-decoration-none p-0 mb-2" type="button" id="ptDoneToggle">
+                        <i class="bi bi-chevron-down" id="ptDoneChevron"></i> Concluídas (<span id="ptDoneCount">0</span>)
+                    </button>
+                    <div id="ptDone"></div>
+                </div>
+                <div id="ptNoTasks" class="d-none small text-muted text-center py-3">Lista vazia. Crie a primeira tarefa abaixo.</div>
+            </div>
+
+            <div class="d-flex gap-1 mt-2 flex-shrink-0">
+                <input type="text" class="form-control form-control-sm" id="ptNewInput" placeholder="Nova tarefa..." aria-label="Nova tarefa">
+                <button class="btn btn-sm bg-accent-subtle flex-shrink-0" type="button" id="ptNewBtn">Adicionar</button>
+            </div>
+        </div>
+    </aside>
+
+    </div><!-- /#projectWorkspace -->
 
 </div>
 
@@ -316,6 +472,7 @@
         renderHeader();
         renderBoard();
         renderNotesPanel();
+        renderTasksPanel();
     }
 
     function findCard(cardId) {
@@ -607,96 +764,199 @@
         });
     });
 
-    // ── Painel de notas relacionadas (EasyMDE, mesma lib de Notas) ──────
+    // ── Painel "Notas" (EasyMDE, mesma toolbar de Notas) ─────────────────
+    // Abre em preview (consulta); o olho da toolbar alterna pra edição.
+    // Editando, autosalva com debounce, igual Notas.
     const projectNotesMDE = new EasyMDE({
         element: document.getElementById('projectNotesContent'),
         autoDownloadFontAwesome: false,
         spellChecker: false,
-        status: false,
-        toolbar: [
-            { name: 'bold', action: EasyMDE.toggleBold, className: 'bi bi-type-bold', title: 'Negrito' },
-            { name: 'italic', action: EasyMDE.toggleItalic, className: 'bi bi-type-italic', title: 'Itálico' },
-            '|',
-            { name: 'unordered-list', action: EasyMDE.toggleUnorderedList, className: 'bi bi-list-ul', title: 'Lista' },
-            { name: 'quote', action: EasyMDE.toggleBlockquote, className: 'bi bi-blockquote-left', title: 'Citação' },
-        ],
+        status: ['lines', 'words', 'cursor'],
+        toolbar: noteEditorToolbar({ beforeToggle: persistActiveNote }),
         previewRender(plainText, previewEl) {
             previewEl.innerHTML = marked.parse(plainText || '');
             return null;
         },
     });
+    applyNoteToolbarPosition(document.getElementById('noteEditorWrap'));
+
+    let suppressAutosave = false;   // value() programático não conta como edição
+    let notesDirty = false;
+    let autosaveTimer = null;
+    projectNotesMDE.codemirror.on('change', () => {
+        if (suppressAutosave || activeNotesPanelNoteId == null) return;
+        notesDirty = true;
+        clearTimeout(autosaveTimer);
+        autosaveTimer = setTimeout(persistActiveNote, 800);
+    });
+
+    function setEditorValue(text) {
+        suppressAutosave = true;
+        projectNotesMDE.value(text || '');
+        suppressAutosave = false;
+        notesDirty = false;
+    }
 
     async function persistActiveNote() {
-        if (activeNotesPanelNoteId == null) return;
-        await fetch(`/api/notes/${activeNotesPanelNoteId}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: projectNotesMDE.value() }),
+        clearTimeout(autosaveTimer);
+        if (activeNotesPanelNoteId == null || !notesDirty) return;
+        notesDirty = false;
+        // id e texto lidos agora: a aba ativa pode trocar durante o fetch
+        const id = activeNotesPanelNoteId;
+        const text = projectNotesMDE.value();
+        await fetch(`/api/notes/${id}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
         });
-        if (allNotesCache) {
-            const n = allNotesCache.find(n => n.id === activeNotesPanelNoteId);
-            if (n) n.text = projectNotesMDE.value();
+        const n = allNotesCache && allNotesCache.find(n => n.id === id);
+        if (n) n.text = text;
+    }
+    window.addEventListener('pagehide', () => {
+        if (activeNotesPanelNoteId == null || !notesDirty) return;
+        fetch(`/api/notes/${activeNotesPanelNoteId}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+            body: JSON.stringify({ text: projectNotesMDE.value() }),
+        });
+    });
+
+    // Filtro: 'all' | 'project' | id da coluna. Sobrevive aos recarregos
+    // do board (mover card, mudar cor de coluna...) enquanto fizer sentido.
+    let notesFilter = 'all';
+    let relatedNotes = [];   // [{ note, info: {via_folder_id, from_project, column_ids} }]
+
+    function projectColor() { return colorVar(colorOrAccent(currentProject.color)); }
+    function columnById(id) { return currentProject.columns.find(c => c.id === id); }
+    function columnColor(id) { return colorVar(colorOrAccent(columnById(id)?.color)); }
+
+    function matchesFilter(info, f) {
+        if (f === 'all') return true;
+        if (f === 'project') return info.from_project;
+        return info.column_ids.includes(f);
+    }
+
+    // Cor da nota = coluna do card de onde ela vem. Com um filtro marcado,
+    // vale a origem filtrada (nota em 2 colunas pinta da coluna escolhida).
+    function noteColor(info) {
+        if (notesFilter === 'project') return projectColor();
+        if (typeof notesFilter === 'number') return columnColor(notesFilter);
+        return info.column_ids.length ? columnColor(info.column_ids[0]) : projectColor();
+    }
+
+    function renderNotesFilters() {
+        const count = f => relatedNotes.filter(x => matchesFilter(x.info, f)).length;
+        const opts = [
+            { value: 'all', label: 'Todos', icon: 'bi bi-collection', color: projectColor() },
+            { value: 'project', label: 'Projeto', icon: currentProject.icon || 'bi bi-kanban', color: projectColor() },
+            ...currentProject.columns.map(c => ({ value: c.id, label: c.name, icon: null, color: columnColor(c.id) })),
+        ];
+        document.getElementById('projectNotesFilters').innerHTML = opts.map(o => {
+            const n = count(o.value);
+            const id = `pnFilter-${o.value}`;
+            return `<input type="radio" class="btn-check" name="pnFilter" id="${id}" value="${o.value}" autocomplete="off"
+                           ${notesFilter === o.value ? 'checked' : ''} ${n ? '' : 'disabled'}>
+                    <label class="pn-chip" for="${id}" style="--pn-color: ${o.color};">
+                        ${o.icon ? `<i class="${escHtml(o.icon)}"></i>` : ''}${escHtml(o.label)}
+                        <span class="pn-count">${n}</span>
+                    </label>`;
+        }).join('');
+    }
+
+    document.getElementById('projectNotesFilters').addEventListener('change', (e) => {
+        if (e.target.name !== 'pnFilter') return;
+        notesFilter = e.target.value === 'all' || e.target.value === 'project' ? e.target.value : parseInt(e.target.value, 10);
+        renderNotesTabs();
+    });
+
+    async function selectRelatedNote(noteId) {
+        if (noteId === activeNotesPanelNoteId) return;
+        await persistActiveNote();
+        activeNotesPanelNoteId = noteId;
+        setEditorValue(relatedNotes.find(x => x.note.id === noteId)?.note.text);
+        renderNotesTabs();
+    }
+
+    function renderNotesTabs() {
+        const visible = relatedNotes.filter(x => matchesFilter(x.info, notesFilter));
+        if (!visible.some(x => x.note.id === activeNotesPanelNoteId) && visible.length) {
+            // nota ativa saiu do filtro: abre a primeira visível
+            persistActiveNote();
+            activeNotesPanelNoteId = visible[0].note.id;
+            setEditorValue(visible[0].note.text);
         }
+        const tabsEl = document.getElementById('projectNotesTabs');
+        tabsEl.innerHTML = visible.map(({ note, info }) => {
+            const active = note.id === activeNotesPanelNoteId;
+            const fid = info.via_folder_id;
+            return `<span class="pn-chip pn-note${active ? ' active' : ''}" style="--pn-color: ${noteColor(info)};">
+                ${fid ? `<a href="/notes?folder=${fid}" class="pn-folder-link" title="Abrir a pasta" aria-label="Abrir a pasta de ${escHtml(note.title)}"><i class="bi bi-folder2"></i></a>` : ''}
+                <button type="button" role="tab" aria-selected="${active}" data-note-id="${note.id}">
+                    <i class="${escHtml(note.icon || 'bi bi-file-text')}"></i> ${escHtml(note.title)}
+                </button>
+            </span>`;
+        }).join('');
+        tabsEl.querySelectorAll('button[data-note-id]').forEach(btn => {
+            btn.addEventListener('click', () => selectRelatedNote(parseInt(btn.dataset.noteId, 10)));
+        });
     }
 
     async function renderNotesPanel() {
-        const panel = document.getElementById('projectNotesPanel');
-        const noteIds = currentProject.note_ids || [];
-        if (!noteIds.length) {
-            panel.classList.add('d-none');
+        const infos = currentProject.related_notes || [];
+        const content = document.getElementById('pnContent');
+        const wasHidden = content.classList.contains('d-none');
+        document.getElementById('pnEmpty').classList.toggle('d-none', infos.length > 0);
+        content.classList.toggle('d-none', !infos.length);
+        if (!infos.length) {
+            await persistActiveNote();
             activeNotesPanelNoteId = null;
+            relatedNotes = [];
             return;
         }
-        panel.classList.remove('d-none');
+        // CodeMirror escondido não mede nada: recalcula ao reaparecer
+        if (wasHidden) requestAnimationFrame(() => projectNotesMDE.codemirror.refresh());
+        await persistActiveNote();
         const notes = await loadNotesCache(true);
-        // related_notes: nota vinculada direto (via_folder_id null) ou que
-        // veio de uma PASTA vinculada — essa ganha o ícone-link pra Visão
-        // de pasta, colado à esquerda da aba (fora do <button>).
-        const via = Object.fromEntries((currentProject.related_notes || []).map(x => [x.note_id, x.via_folder_id]));
-        const related = noteIds.map(id => notes.find(n => n.id === id)).filter(Boolean);
-        const tabsEl = document.getElementById('projectNotesTabs');
-        tabsEl.innerHTML = related.map((n, i) => {
-            const fid = via[n.id];
-            return `<li class="nav-item d-flex align-items-center rounded${i === 0 ? ' pn-tab-active' : ''}">
-                ${fid ? `<a href="/notes?folder=${fid}" class="pn-folder-link" title="Abrir a pasta" aria-label="Abrir a pasta de ${escHtml(n.title)}"><i class="bi bi-folder2"></i></a>` : ''}
-                <button type="button" class="nav-link${i === 0 ? ' active' : ''}" data-note-id="${n.id}">
-                    <i class="bi bi-file-text"></i> ${escHtml(n.title)}
-                </button>
-            </li>`;
-        }).join('');
-        tabsEl.querySelectorAll('.nav-link').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                if (!projectNotesMDE.isPreviewActive()) await persistActiveNote();
-                tabsEl.querySelectorAll('.nav-link').forEach(b => b.classList.remove('active'));
-                tabsEl.querySelectorAll('.nav-item').forEach(li => li.classList.remove('pn-tab-active'));
-                btn.classList.add('active');
-                btn.closest('.nav-item').classList.add('pn-tab-active');
-                activeNotesPanelNoteId = parseInt(btn.dataset.noteId, 10);
-                projectNotesMDE.value(related.find(n => n.id === activeNotesPanelNoteId)?.text || '');
-                if (!projectNotesMDE.isPreviewActive()) EasyMDE.togglePreview(projectNotesMDE);
-            });
-        });
-        if (related.length) {
-            activeNotesPanelNoteId = related[0].id;
-            projectNotesMDE.value(related[0].text || '');
-            if (!projectNotesMDE.isPreviewActive()) EasyMDE.togglePreview(projectNotesMDE);
-        }
+        relatedNotes = infos
+            .map(info => ({ info, note: notes.find(n => n.id === info.note_id) }))
+            .filter(x => x.note);
+        // filtro que deixou de ter nota (card mudou de coluna, coluna
+        // apagada, vínculo removido) volta pra Todos
+        if (notesFilter !== 'all' && !relatedNotes.some(x => matchesFilter(x.info, notesFilter))) notesFilter = 'all';
+        const active = relatedNotes.find(x => x.note.id === activeNotesPanelNoteId);
+        // mesma nota ainda aberta: só atualiza o texto se não está editando
+        // (não perde o cursor de quem está digitando)
+        if (active && projectNotesMDE.isPreviewActive()) setEditorValue(active.note.text);
+        if (!active) activeNotesPanelNoteId = null;
+        renderNotesFilters();
+        renderNotesTabs();
     }
 
-    document.getElementById('projectNotesEditToggle').addEventListener('click', async function () {
-        const wasPreview = projectNotesMDE.isPreviewActive();
-        if (wasPreview) {
-            EasyMDE.togglePreview(projectNotesMDE);
-            this.innerHTML = '<i class="bi bi-eye"></i> Visualizar';
-        } else {
-            await persistActiveNote();
-            EasyMDE.togglePreview(projectNotesMDE);
-            this.innerHTML = '<i class="bi bi-pencil"></i> Editar';
-        }
-    });
     EasyMDE.togglePreview(projectNotesMDE); // consulta = preview por padrão
 
     // ── Divisória arrastável entre o board e o painel de notas ──────────
     // Preferência de tela (não de conteúdo) — persistida em localStorage
     // igual outras preferências de layout do app, não por projeto.
+    // Pointer events (mouse, toque e caneta) com captura: o arraste segue
+    // mesmo se o ponteiro sair da divisória.
+    function initSplitDrag(handle, { start, move, end }) {
+        handle.addEventListener('pointerdown', (ev) => {
+            if (ev.button !== 0) return;
+            ev.preventDefault();
+            handle.setPointerCapture(ev.pointerId);
+            handle.classList.add('dragging');
+            const ctx = start(ev);
+            const onMove = (m) => move(m, ctx);
+            const onUp = () => {
+                handle.removeEventListener('pointermove', onMove);
+                handle.removeEventListener('pointerup', onUp);
+                handle.removeEventListener('pointercancel', onUp);
+                handle.classList.remove('dragging');
+                end(ctx);
+            };
+            handle.addEventListener('pointermove', onMove);
+            handle.addEventListener('pointerup', onUp);
+            handle.addEventListener('pointercancel', onUp);
+        });
+    }
+
     (function initBoardSplitDrag() {
         const handle = document.getElementById('projectSplitHandle');
         const boardWrap = document.getElementById('projectBoardWrap');
@@ -706,23 +966,179 @@
             if (saved) boardWrap.style.flex = `0 0 ${saved}px`;
         } catch (e) { /* localStorage indisponível — segue com o default 45% */ }
 
-        handle.addEventListener('mousedown', (ev) => {
-            ev.preventDefault();
-            const startY = ev.clientY;
-            const startHeight = boardWrap.getBoundingClientRect().height;
-            handle.classList.add('dragging');
-            function onMove(moveEv) {
-                const newHeight = Math.max(150, startHeight + (moveEv.clientY - startY));
+        initSplitDrag(handle, {
+            start: (ev) => ({ startY: ev.clientY, startHeight: boardWrap.getBoundingClientRect().height }),
+            move: (m, ctx) => {
+                const newHeight = Math.max(150, ctx.startHeight + (m.clientY - ctx.startY));
                 boardWrap.style.flex = `0 0 ${newHeight}px`;
-            }
-            function onUp() {
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
-                handle.classList.remove('dragging');
+            },
+            end: () => {
                 try { localStorage.setItem(SPLIT_KEY, Math.round(boardWrap.getBoundingClientRect().height)); } catch (e) { /* ignora */ }
-            }
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
+            },
+        });
+    })();
+
+    // ── Quadrante "Tarefas" ──────────────────────────────────────────────
+    // Listas = as vinculadas aos cards (quem tem lista é o card). Uma por
+    // vez no dropdown; cor = coluna do card, igual ao painel Notas.
+    // Mexer numa tarefa recarrega o projeto pra barra de progresso do card
+    // no board acompanhar. Settings de Tarefas valem aqui também
+    // (contador, exibir concluídas) — menos a ordenação padrão: o painel é
+    // sempre manual, arrastar é a forma de ordenar.
+    const PT_COUNTER = SETTINGS['tarefas.contador'] || 'absoluto';          // absoluto | percentual | nenhum
+    const PT_SHOW_DONE = SETTINGS['tarefas.exibir_concluidas'] !== 'false';
+    const PT_LIST_KEY = `projectTasksList:${PROJECT_ID}`;                   // lista escolhida, por projeto
+    let selectedTasklistId = (() => { try { return parseInt(localStorage.getItem(PT_LIST_KEY), 10) || null; } catch (e) { return null; } })();
+    let ptShowDone = true;   // recolher/expandir a seção na sessão
+    let ptSortable = null;
+
+    function ptCounter(done, total, long) {
+        if (PT_COUNTER === 'nenhum' || !total) return '';
+        const pct = Math.round(100 * done / total);
+        if (PT_COUNTER === 'percentual') return `${pct}%`;
+        return long ? `${done} de ${total} concluídas` : `${done}/${total}`;
+    }
+
+    // Ordenadas pela prioridade do card (Eisenhower: Fazer > Agendar >
+    // Delegar > Deletar > sem prioridade); empate segue a ordem do board.
+    function linkedTasklists() {
+        return currentProject.columns
+            .flatMap(col => col.cards.filter(c => c.tasklist_id).map(card => ({ id: card.tasklist_id, card, column: col })))
+            .map((l, i) => ({ ...l, i }))
+            .sort((a, b) => ((a.card.rank || 5) - (b.card.rank || 5)) || (a.i - b.i));
+    }
+
+    function rankBadge(rank) {
+        const rk = CARD_RANKS[rank];
+        return rk ? `<span class="badge text-bg-${rk[0]} flex-shrink-0">${rk[1]}</span>` : '';
+    }
+
+    async function renderTasksPanel() {
+        const lists = linkedTasklists();
+        document.getElementById('ptEmpty').classList.toggle('d-none', lists.length > 0);
+        document.getElementById('ptContent').classList.toggle('d-none', lists.length === 0);
+        if (!lists.length) { selectedTasklistId = null; return; }
+        // lista lembrada sumiu (card perdeu a lista, foi apagado...) → a de maior prioridade
+        if (!lists.some(l => l.id === selectedTasklistId)) selectedTasklistId = lists[0].id;
+        const sel = lists.find(l => l.id === selectedTasklistId);
+        const color = colorVar(colorOrAccent(sel.column.color));
+        document.getElementById('projectTasksPanel').style.setProperty('--pt-color', color);
+
+        document.getElementById('ptListBtnDot').style.setProperty('--pt-color', color);
+        document.getElementById('ptListBtnLabel').textContent = sel.card.name;
+        document.getElementById('ptListBtnRank').innerHTML = rankBadge(sel.card.rank);
+        document.getElementById('ptOpenInTasks').href = `/tasks?open_list=${sel.id}`;
+        document.getElementById('ptListMenu').innerHTML = lists.map(l => {
+            const p = l.card.task_progress || { done: 0, total: 0 };
+            return `<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-pt-list="${l.id}">
+                <span class="pt-list-dot" style="--pt-color: ${colorVar(colorOrAccent(l.column.color))};"></span>
+                <span class="flex-grow-1 text-truncate">${escHtml(l.card.name)}<br><small class="text-muted">${escHtml(l.column.name)}</small></span>
+                ${rankBadge(l.card.rank)}
+                <small class="text-muted flex-shrink-0">${ptCounter(p.done, p.total, false)}</small>
+                ${l.id === selectedTasklistId ? '<i class="bi bi-check-lg flex-shrink-0"></i>' : ''}
+            </button></li>`;
+        }).join('');
+
+        const tl = await fetch(`/api/tasklists/${sel.id}`).then(r => r.json());
+        if (tl.id !== selectedTasklistId) return;   // trocou de lista no meio do fetch
+        renderTaskRows(tl.tasks || []);
+    }
+
+    const PT_RANK = { 1: 'danger', 2: 'primary', 3: 'warning', 4: 'secondary' };
+    function taskRowHtml(t) {
+        const rank = PT_RANK[t.rank] ? `--pt-rank: var(--bs-${PT_RANK[t.rank]});` : '';
+        return `<div class="pt-task border rounded p-2 mb-2 d-flex align-items-center gap-2${t.is_done ? ' done' : ''}" data-task-id="${t.id}" style="${rank}">
+            ${t.is_done ? '' : '<i class="bi bi-grip-vertical pt-grip flex-shrink-0" aria-hidden="true"></i>'}
+            <input type="checkbox" class="form-check-input flex-shrink-0" data-pt-toggle="${t.id}" ${t.is_done ? 'checked' : ''} aria-label="Concluir ${escHtml(t.name)}">
+            <span class="flex-grow-1 text-truncate pt-name" title="${escHtml(t.name)}">${escHtml(t.name)}</span>
+        </div>`;
+    }
+
+    function renderTaskRows(tasks) {
+        const sorted = [...tasks].sort((a, b) => a.order - b.order);
+        const pending = sorted.filter(t => !t.is_done);
+        const done = sorted.filter(t => t.is_done);
+        const pct = tasks.length ? Math.round(100 * done.length / tasks.length) : 0;
+        const bar = document.getElementById('ptProgress');
+        bar.firstElementChild.style.width = pct + '%';
+        bar.setAttribute('aria-valuenow', pct);
+        const label = document.getElementById('ptProgressLabel');
+        label.textContent = tasks.length ? ptCounter(done.length, tasks.length, true) : 'Sem tarefas ainda';
+        label.classList.toggle('d-none', !label.textContent);
+
+        document.getElementById('ptPending').innerHTML = pending.map(taskRowHtml).join('');
+        document.getElementById('ptDone').innerHTML = done.map(taskRowHtml).join('');
+        document.getElementById('ptDone').classList.toggle('d-none', !ptShowDone);
+        document.getElementById('ptDoneChevron').className = ptShowDone ? 'bi bi-chevron-down' : 'bi bi-chevron-right';
+        document.getElementById('ptDoneCount').textContent = done.length;
+        document.getElementById('ptDoneSection').classList.toggle('d-none', !done.length || !PT_SHOW_DONE);
+        document.getElementById('ptNoTasks').classList.toggle('d-none', tasks.length > 0);
+
+        // Ordenar só entre as pendentes (concluídas descem sozinhas)
+        if (ptSortable) ptSortable.destroy();
+        ptSortable = new Sortable(document.getElementById('ptPending'), {
+            animation: 150,
+            handle: '.pt-grip',
+            delay: 150,
+            delayOnTouchOnly: true,
+            onEnd: () => {
+                const order = [...document.querySelectorAll('#ptPending [data-task-id], #ptDone [data-task-id]')]
+                    .map(el => parseInt(el.dataset.taskId, 10));
+                fetch(`/api/tasklists/${selectedTasklistId}/tasks/reorder`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }),
+                });
+            },
+        });
+    }
+
+    document.getElementById('ptListMenu').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pt-list]');
+        if (!btn) return;
+        selectedTasklistId = parseInt(btn.dataset.ptList, 10);
+        try { localStorage.setItem(PT_LIST_KEY, selectedTasklistId); } catch (e) { /* ignora */ }
+        renderTasksPanel();
+    });
+    document.getElementById('projectTasksPanel').addEventListener('change', async (e) => {
+        const id = e.target.dataset.ptToggle;
+        if (!id) return;
+        await fetch(`/api/tasks/${id}/toggle`, { method: 'POST' });
+        loadProject();
+    });
+    document.getElementById('ptDoneToggle').addEventListener('click', () => {
+        ptShowDone = !ptShowDone;
+        document.getElementById('ptDone').classList.toggle('d-none', !ptShowDone);
+        document.getElementById('ptDoneChevron').className = ptShowDone ? 'bi bi-chevron-down' : 'bi bi-chevron-right';
+    });
+    async function addProjectTask() {
+        const input = document.getElementById('ptNewInput');
+        const name = input.value.trim();
+        if (!name || selectedTasklistId == null) return;
+        input.value = '';
+        await fetch(`/api/tasklists/${selectedTasklistId}/tasks`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+        });
+        await loadProject();
+        input.focus();
+    }
+    document.getElementById('ptNewBtn').addEventListener('click', addProjectTask);
+    document.getElementById('ptNewInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addProjectTask(); });
+
+    // Divisória vertical board/notas ↔ tarefas: largura em % do espaço,
+    // persistida como a divisória horizontal.
+    (function initTasksSplitDrag() {
+        const handle = document.getElementById('projectVSplitHandle');
+        const ws = document.getElementById('projectWorkspace');
+        const KEY = 'projectTasksSplitPct';
+        try { const v = localStorage.getItem(KEY); if (v) ws.style.setProperty('--tasks-w', v + '%'); } catch (e) { /* default 28% */ }
+        initSplitDrag(handle, {
+            start: () => ({ rect: ws.getBoundingClientRect(), pct: null }),
+            move: (m, ctx) => {
+                ctx.pct = Math.min(60, Math.max(15, 100 * (ctx.rect.right - m.clientX) / ctx.rect.width));
+                ws.style.setProperty('--tasks-w', ctx.pct.toFixed(1) + '%');
+            },
+            end: (ctx) => {
+                if (ctx.pct != null) try { localStorage.setItem(KEY, ctx.pct.toFixed(1)); } catch (e) { /* ignora */ }
+            },
         });
     })();
 

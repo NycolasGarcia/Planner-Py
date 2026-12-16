@@ -27,11 +27,11 @@
         color: var(--project-color, var(--app-accent));
         font-size: 1rem;
     }
-    .project-doc-link, .project-deadline-link {
+    /* Nota e prazo são só informação: o card inteiro é UM alvo de clique
+       (abre o projeto). Links aqui dentro levavam pra Notas/Eventos num
+       clique errado; quem quer a nota/prazo abre pelo board. */
+    .project-doc-info, .project-deadline-info {
         color: var(--bs-secondary-color);
-    }
-    .project-doc-link:hover, .project-deadline-link:hover {
-        color: var(--project-color, var(--app-accent));
     }
     /* Cada linha do card tem altura fixa, PREENCHIDA OU NÃO — um card sem
        nota vinculada ainda reserva a linha 2 vazia, senão as linhas de
@@ -56,7 +56,7 @@
 {% block content %}
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="display-6 fw-semibold mb-0">Projetos</h1>
+    <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;">Projetos</h1>
     <button class="btn btn-sm btn-accent" id="newProjectBtn">
         <i class="bi bi-plus-lg"></i> Novo projeto
     </button>
@@ -111,17 +111,15 @@
         const icon = p.icon || 'bi-kanban';
 
         const deadlineHtml = p.deadline ? `
-            <a href="/events?open=${p.deadline.event_id}" class="project-deadline-link d-flex align-items-center gap-1 small text-decoration-none flex-shrink-0"
-               onclick="event.stopPropagation()" title="Prazo">
+            <span class="project-deadline-info d-flex align-items-center gap-1 small flex-shrink-0" title="Prazo">
                 <i class="bi bi-calendar"></i> ${formatEventDate(p.deadline.date)}
-            </a>` : '';
+            </span>` : '';
 
         const docHtml = p.notes_id ? `
-            <a href="/notes?open=${p.notes_id}" class="project-doc-link project-row-doc d-flex align-items-center gap-2 small text-decoration-none"
-               onclick="event.stopPropagation()">
+            <div class="project-doc-info project-row-doc d-flex align-items-center gap-2 small" title="Nota vinculada">
                 <i class="bi bi-file-text flex-shrink-0"></i>
                 <span class="text-truncate">${escHtml(p.note_title || 'Nota vinculada')}</span>
-            </a>` : '<div class="project-row-doc"></div>';
+            </div>` : '<div class="project-row-doc"></div>';
 
         const barHtml = SHOW_PROGRESS ? `
             <div class="d-flex rounded-pill overflow-hidden project-progress-bar" style="height: .5rem;">

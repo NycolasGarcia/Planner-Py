@@ -55,6 +55,9 @@ graph LR
 - Cards representam milestones desse projeto, e podem ter suas próprias subtarefas!
 - É possível atrelar um prazo aos seus projetos, tornando-os mais urgentes
 - Ao anexar uma nota, você pode registrar e documentar referências
+- Tudo do projeto numa tela só: o kanban, as **Tarefas** e as **Notas** lado a lado
+- **Tarefas:** escolha a lista de qualquer cartão, acompanhe o progresso e crie, conclua ou reordene tarefas sem sair do board, com as listas mais urgentes (Eisenhower) no topo
+- **Notas:** filtre por projeto ou por coluna, cada nota na cor da etapa em que está, e edite ali mesmo
 	
 > **W.I.P**
 

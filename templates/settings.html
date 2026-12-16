@@ -81,12 +81,18 @@
     </div>
 </div>
 
-<div class="d-flex flex-column flex-lg-row h-100 gap-3">
+<!-- Mesma grade de Notas/Tasks (gx-3 + col-lg-4 col-xl-3): menu
+     lateral com a mesma largura e posição. nowrap a partir de lg = uma
+     linha só, as duas colunas na altura toda (o conteúdo rola sozinho). -->
+<div class="row gx-3 gy-0 h-100 flex-lg-nowrap">
 
     <!-- SUB-NAV: coluna fixa a partir de lg; abaixo disso vira tira
          horizontal rolável no topo do conteúdo. -->
-    <section class="d-flex flex-column p-2 border-end bg-body-secondary flex-lg-shrink-0">
-        <h1 class="display-6 fw-semibold mb-3 px-1 d-none d-lg-block" style="font-size: 1.5rem;">Configurações</h1>
+    <section class="col-12 col-lg-4 col-xl-3 d-flex flex-column p-3 border-end bg-body-secondary">
+        <div class="d-none d-lg-flex align-items-center mb-3" style="min-height: calc(1.3125rem + .5rem + 2px);">
+            <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;">Configurações</h1>
+        </div>
+        <hr class="d-none d-lg-block">
         <ul class="nav nav-pills flex-row flex-lg-column flex-nowrap flex-lg-wrap overflow-auto gap-1">
             {% set sections = [
                 ("customizacao", "Customização", "bi-sliders"),
@@ -123,7 +129,7 @@
     </section>
 
     <!-- CONTEÚDO -->
-    <section class="flex-grow-1 overflow-auto p-3" style="min-height: 0;">
+    <section class="col-12 col-lg-8 col-xl-9 overflow-auto p-3" style="min-height: 0;">
 
         <!-- CUSTOMIZAÇÃO -->
         <div class="settings-section" data-section="customizacao">

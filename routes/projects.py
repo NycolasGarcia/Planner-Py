@@ -93,20 +93,29 @@ def _project_aggregate_ids(project, db):
     # as duas ao mesmo tempo). Slot de nota pode ser uma PASTA: aí entram
     # as notas que estão nela agora (related_notes guarda de qual pasta
     # veio, pro board mostrar o ícone-link da Visão de pasta).
+    # Cada nota também guarda DE ONDE vem (projeto e/ou colunas dos cards),
+    # pro filtro/cor por coluna do painel "Notas" do board.
     note_ids = set()
     event_ids = set()
-    related = {}   # note_id -> via_folder_id (None = vínculo direto)
+    related = {}   # note_id -> {via_folder_id, from_project, column_ids}
 
-    def add_slot(notes_id, folder_id):
+    def add_slot(notes_id, folder_id, column_id=None):
+        found = []
         if notes_id:
-            note_ids.add(notes_id)
-            related.setdefault(notes_id, None)
+            found.append((notes_id, None))
         if folder_id:
             folder = db.get(NoteFolder, folder_id)
             if folder:
                 for n in db.execute(select(Note).where(Note.folder_id == folder_id).order_by(Note.order)).scalars():
-                    note_ids.add(n.id)
-                    related.setdefault(n.id, folder_id)
+                    found.append((n.id, folder_id))
+        for nid, via in found:
+            note_ids.add(nid)
+            # via_folder_id: o primeiro vínculo vence (direto antes de pasta)
+            info = related.setdefault(nid, {'via_folder_id': via, 'from_project': False, 'column_ids': []})
+            if column_id is None:
+                info['from_project'] = True
+            elif column_id not in info['column_ids']:
+                info['column_ids'].append(column_id)
 
     add_slot(project.notes_id, project.note_folder_id)
     if project.event_id:
@@ -114,7 +123,7 @@ def _project_aggregate_ids(project, db):
     for column in project.columns:
         for card in column.cards:
             _, notes_id, event, _, _, folder_id = _card_effective_source(db, card)
-            add_slot(notes_id, folder_id)
+            add_slot(notes_id, folder_id, column.id)
             if event:
                 event_ids.add(event.id)
     return note_ids, event_ids, related
@@ -144,7 +153,7 @@ def _serialize_project(project, db, include_columns=False):
         'card_count':     card_count,
         'tasklist_count': tasklist_count,
         'note_ids':       sorted(note_ids),
-        'related_notes':  [{'note_id': nid, 'via_folder_id': fid} for nid, fid in related.items()],
+        'related_notes':  [{'note_id': nid, **info} for nid, info in related.items()],
         'event_ids':      sorted(event_ids),
         # 1 segmento por coluna, na ordem do board — ver templates/projects.html
         'progress_bar':   [
