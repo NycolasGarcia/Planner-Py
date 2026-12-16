@@ -1,4 +1,5 @@
 {% extends "common/base.html" %}
+{% from "common/sort_menu.html" import sort_select_options %}
 
 {% block title %}Configurações{% endblock %}
 
@@ -149,6 +150,20 @@
                         <option value="focus">Foco</option>
                         <option value="ranks">Rank</option>
                     </select>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label">Cores do Dashboard</label>
+                    <div class="btn-group w-100" role="group">
+                        <input type="radio" class="btn-check" name="dashtema" id="dashtema_bland" value="bland" data-setting="dashboard.tema">
+                        <label class="btn btn-outline-accent" for="dashtema_bland"><i class="bi bi-circle-half"></i> Bland</label>
+
+                        <input type="radio" class="btn-check" name="dashtema" id="dashtema_colorful" value="colorful" data-setting="dashboard.tema">
+                        <label class="btn btn-outline-accent" for="dashtema_colorful"><i class="bi bi-palette"></i> Colorful</label>
+
+                        <input type="radio" class="btn-check" name="dashtema" id="dashtema_accent" value="accent" data-setting="dashboard.tema">
+                        <label class="btn btn-outline-accent" for="dashtema_accent"><i class="bi bi-droplet-half"></i> Accent</label>
+                    </div>
                 </div>
 
                 <div class="col-md-6">
@@ -370,14 +385,7 @@
             <div class="mt-3">
                 <label class="form-label">Ordenação padrão (listas de tasks)</label>
                 <select class="form-select" data-setting="tarefas.ordenacao_padrao">
-                    <option value="manual-asc">Manual (minha ordem)</option>
-                    <option value="alpha-asc">A → Z</option>
-                    <option value="alpha-desc">Z → A</option>
-                    <option value="created-asc">Criação ↑</option>
-                    <option value="created-desc">Criação ↓</option>
-                    <option value="updated-asc">Modificação ↑</option>
-                    <option value="updated-desc">Modificação ↓</option>
-                    <option value="color-asc">Cor</option>
+                    {{ sort_select_options() }}
                 </select>
                 <small class="text-muted">Aplicado só como ponto de partida ao abrir o app — arrastar ou trocar o sort continua persistindo normalmente</small>
             </div>
@@ -446,14 +454,8 @@
                 <div class="col-md-6">
                     <label class="form-label">Ordenação padrão</label>
                     <select class="form-select" data-setting="notas.default_sort">
-                        <option value="order-asc">Criação ↑</option>
-                        <option value="order-desc">Criação ↓</option>
-                        <option value="alpha-asc">A → Z</option>
-                        <option value="alpha-desc">Z → A</option>
-                        <option value="updated-desc">Última modificação (mais recente)</option>
-                        <option value="updated-asc">Última modificação (mais antiga)</option>
-                        <option value="color">Por cor</option>
-                    </select>
+                    {{ sort_select_options() }}
+                </select>
                 </div>
 
                 <div class="col-md-6">

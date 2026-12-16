@@ -311,6 +311,19 @@ def _migrate_notes_settings_keys_to_pt(conn):
     conn.execute(text("DELETE FROM settings WHERE key = 'customizacao.redimensionavel'"))
 
 
+def _migrate_sort_settings(conn):
+    # Ordenação unificada (templates/common/sort_menu.html): o "Criação" de
+    # Notas era na verdade a ordem manual (order-*), e "Cor" saiu das duas.
+    remap = {
+        'notas.default_sort': {'order-asc': 'manual-asc', 'order-desc': 'created-desc', 'color': 'manual-asc'},
+        'tarefas.ordenacao_padrao': {'color-asc': 'manual-asc'},
+    }
+    for key, values in remap.items():
+        for old, new in values.items():
+            conn.execute(text("UPDATE settings SET value = :new WHERE key = :key AND value = :old"),
+                         {'new': new, 'key': key, 'old': old})
+
+
 def _run_migrations():
     with engine.begin() as conn:
         _add_column_if_missing(conn, "notes", "folder_id",
@@ -346,6 +359,7 @@ def _run_migrations():
         _migrate_cards_drop_own_visuals(conn)
         _migrate_tasks_drop_links(conn)
         _migrate_notes_settings_keys_to_pt(conn)
+        _migrate_sort_settings(conn)
         # Slot de nota aceita pasta também (ver routes/links.py). ON DELETE
         # SET NULL declarado no próprio ADD COLUMN: apagar a pasta desvincula.
         for table in ("events", "task_lists", "projects", "project_cards"):

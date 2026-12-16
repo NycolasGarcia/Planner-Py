@@ -3,10 +3,11 @@
 {% block title %}Página Inicial - Planner App{% endblock %}
 
 {% block head %}
+{% set _dash_accent = settings_dict['theme.primary_color'] if settings_dict['theme.primary_color'] in ['primary', 'secondary', 'success', 'danger', 'warning', 'info'] else 'primary' %}
 <style>
     /* Layout fixo (não configurável), responsivo por grid-template-areas:
        desktop 3 colunas, tablet 2, mobile 1 — na ordem de prioridade
-       Hoje → Foco → Prazos → Projetos → Notas → Tarefas → Ritmo. */
+       Hoje → Pendências → Semana → Projetos → Notas → Tarefas → Concluídas. */
     #dashGrid {
         display: grid;
         gap: 1rem;
@@ -32,18 +33,54 @@
                 "notas    notas    listas";
         }
     }
+    /* Temas de cor (setting dashboard.tema, em Settings > Customização).
+       Flat e só com variáveis do Bootstrap: cada bloco tem um tom
+       (data-tone) e o tema decide se usa ele, a Cor Principal ou nenhum:
+         bland    — fundo/borda padrão (secondary-bg), ícone neutro
+         colorful — *-bg-subtle / *-border-subtle / *-text-emphasis do tom do bloco
+         accent   — os mesmos, da Cor Principal do sistema
+       Sombra = --bs-box-shadow-sm (a da classe .shadow-sm). */
     .dash-card {
-        background: var(--bs-secondary-bg);
-        border-radius: .6rem;
+        --tone-bg: var(--bs-secondary-bg);
+        --tone-bd: var(--bs-border-color-translucent);
+        --tone-fg: var(--bs-body-color);
+        --tone-ico: var(--bs-tertiary-bg);
+        --tone-rgb: var(--app-accent-rgb);
+        background: var(--tone-bg);
+        border: var(--bs-border-width) solid var(--tone-bd);
+        border-radius: var(--bs-border-radius-lg);
         padding: 1rem;
         min-width: 0;
         display: flex;
         flex-direction: column;
         gap: .6rem;
+        box-shadow: var(--bs-box-shadow-sm);
     }
-    .dash-card h2 { font-size: 1.1rem; font-weight: 600; margin: 0; display: flex; align-items: center; gap: .5rem; }
+    {% for t in ['primary', 'secondary', 'success', 'danger', 'warning', 'info'] %}
+    #dashGrid[data-theme="colorful"] .dash-card[data-tone="{{ t }}"]{% if t == _dash_accent %},
+    #dashGrid[data-theme="accent"] .dash-card{% endif %} {
+        --tone-bg: var(--bs-{{ t }}-bg-subtle);
+        --tone-bd: var(--bs-{{ t }}-border-subtle);
+        --tone-fg: var(--bs-{{ t }}-text-emphasis);
+        --tone-ico: var(--bs-{{ t }}-border-subtle);
+        --tone-rgb: var(--bs-{{ t }}-rgb);
+    }
+    {% endfor %}
+    .dash-ico {
+        width: 1.9rem; height: 1.9rem; border-radius: var(--bs-border-radius); flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center; font-size: 1rem;
+        background: var(--tone-ico); color: var(--tone-fg);
+    }
+    .dash-card h2 { font-size: 1.1rem; font-weight: 600; margin: 0; display: flex; align-items: center; gap: .55rem; }
     .dash-card h2 a { margin-left: auto; font-size: .8rem; font-weight: 400; text-decoration: none; color: var(--bs-secondary-color); }
     .dash-card h2 a:hover { color: var(--app-accent); }
+    /* Controle no próprio título ([ícone] Título [busca/dropdown] →):
+       ocupa o espaço que sobra e quebra pra linha de baixo se faltar */
+    .dash-card h2 { flex-wrap: wrap; }
+    .dash-head-ctl { flex: 1 1 10rem; min-width: 0; font-size: .875rem; font-weight: 400; }
+    .dash-head-ctl + a { margin-left: 0; }
+    /* Links "→" do título somem no mobile (a sidebar já leva aos módulos) */
+    @media (max-width: 767.98px) { .dash-card h2 > a { display: none; } }
     .dash-empty { color: var(--bs-secondary-color); font-size: .85rem; text-align: center; padding: 1rem .5rem; }
 
     .dash-row {
@@ -75,8 +112,8 @@
     .dash-project-bar { display: flex; height: .4rem; border-radius: 1rem; overflow: hidden; gap: 2px; }
     .dash-project-bar > div { min-width: .35rem; }
 
-    /* Ritmo: 1 série, barras finas, topo arredondado, ancoradas na base */
-    /* Foco: mini tasklist da lista escolhida no dropdown */
+    /* Concluídas: 1 série, barras finas, topo arredondado, ancoradas na base */
+    /* Pendências: mini tasklist da lista escolhida no dropdown */
     #dashFocusBtn { text-align: left; }
     #dashFocusBtn::after { margin-left: auto; }
     #dashFocusMenu { width: 100%; max-height: 50vh; overflow-y: auto; }
@@ -86,7 +123,7 @@
     /* Chips de filtro (outline -> preenchido quando ativo) */
     .dash-chip { --chip: var(--app-accent); border: .08rem solid var(--chip); color: var(--chip); background: transparent;
                  font-size: .75rem; padding: .1rem .6rem; border-radius: 1rem; cursor: pointer; }
-    .btn-check:checked + .dash-chip { background: var(--chip); color: #fff; }
+    .btn-check:checked + .dash-chip { background: var(--chip); color: var(--chip-on, #fff); }
     .btn-check:focus-visible + .dash-chip { outline: .15rem solid var(--chip); outline-offset: .1rem; }
 
     .dash-rhythm { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; align-items: end; height: 7rem; }
@@ -96,52 +133,47 @@
     .dash-rhythm-col:hover .dash-rhythm-bar { opacity: 1; }
     .dash-rhythm-label { font-size: .7rem; color: var(--bs-secondary-color); }
     .dash-rhythm-col.today .dash-rhythm-label { color: var(--bs-body-color); font-weight: 600; }
+    #dashGrid:not([data-theme="bland"]) .dash-rhythm-bar { background: rgb(var(--tone-rgb)); }
     .dash-stat { font-size: 1.75rem; font-weight: 700; line-height: 1; }
+    #dashGrid:not([data-theme="bland"]) .dash-stat { color: var(--tone-fg); }
 </style>
 {% endblock %}
 
 {% block content %}
 
-<!-- Cabeçalho: mesmo padrão de título das outras telas + ações rápidas
-     (cria e abre, sem modal). -->
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-    <div>
-        <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;" id="dashGreeting">Início</h1>
-        <div class="small text-muted" id="dashDate"></div>
-    </div>
-    <div class="d-flex flex-wrap gap-1">
-        <button class="btn btn-sm btn-outline-secondary" type="button" id="dashNewNote"><i class="bi bi-file-earmark-plus"></i> Nota</button>
-        <a class="btn btn-sm btn-outline-secondary" href="/events"><i class="bi bi-calendar-plus"></i> Evento</a>
-        <button class="btn btn-sm btn-outline-secondary" type="button" id="dashNewProject"><i class="bi bi-kanban"></i> Projeto</button>
-        <a class="btn btn-sm btn-outline-secondary" href="/focus"><i class="bi bi-stopwatch"></i> Foco</a>
-    </div>
+<!-- Cabeçalho: mesmo padrão de título das outras telas -->
+<div class="mb-3">
+    <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;" id="dashGreeting">Início</h1>
+    <div class="small text-muted" id="dashDate"></div>
 </div>
 
 <hr>
 
-<div id="dashGrid">
+{% set _dash_tema = settings_dict['dashboard.tema'] if settings_dict['dashboard.tema'] in ['bland', 'colorful', 'accent'] else 'bland' %}
+<div id="dashGrid" data-theme="{{ _dash_tema }}">
 
-    <section class="dash-card" style="grid-area: hoje;" aria-labelledby="dashHojeTitle">
-        <h2 id="dashHojeTitle"><i class="bi bi-sun"></i> Hoje <a href="/events">Eventos <i class="bi bi-arrow-right"></i></a></h2>
+    <section class="dash-card" style="grid-area: hoje;" data-tone="warning" aria-labelledby="dashHojeTitle">
+        <h2 id="dashHojeTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-sun"></i></span> Hoje <a href="/events" title="Abrir Eventos" aria-label="Abrir Eventos"><i class="bi bi-arrow-right"></i></a></h2>
         <div id="dashAgenda" class="d-flex flex-column gap-1"></div>
     </section>
 
-    <section class="dash-card" style="grid-area: foco;" aria-labelledby="dashFocoTitle">
-        <h2 id="dashFocoTitle"><i class="bi bi-lightning-charge"></i> Foco <a href="/tasks">Tasks <i class="bi bi-arrow-right"></i></a></h2>
+    <section class="dash-card" style="grid-area: foco;" data-tone="danger" aria-labelledby="dashFocoTitle">
         <!-- Mini tasklist: só listas pendentes em Fazer, com prazo hoje ou
              atrasadas. Aqui só se conclui (criar/reordenar é em Tasks);
-             a lista que bate 100% sai daqui. -->
-        <div class="dropdown d-none" id="dashFocusPicker">
-            <button class="btn btn-sm btn-outline-secondary text-body dropdown-toggle w-100 d-flex align-items-center gap-2" type="button"
-                    id="dashFocusBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Escolher lista do Foco"></button>
-            <ul class="dropdown-menu" id="dashFocusMenu"></ul>
-        </div>
+             a lista que bate 100% sai daqui. O seletor de lista mora no título. -->
+        <h2 id="dashFocoTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-exclamation-circle"></i></span> Pendências
+            <span class="dropdown dash-head-ctl d-none" id="dashFocusPicker">
+                <button class="btn btn-sm btn-outline-secondary text-body dropdown-toggle w-100 d-flex align-items-center gap-2" type="button"
+                        id="dashFocusBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Escolher lista de Pendências"></button>
+                <ul class="dropdown-menu dropdown-menu-end" id="dashFocusMenu"></ul>
+            </span>
+            <a href="/tasks" title="Abrir Tasks" aria-label="Abrir Tasks"><i class="bi bi-arrow-right"></i></a></h2>
         <div id="dashFocusProgress"></div>
         <div id="dashFocus" class="d-flex flex-column gap-1"></div>
     </section>
 
-    <section class="dash-card" style="grid-area: ritmo;" aria-labelledby="dashRitmoTitle">
-        <h2 id="dashRitmoTitle"><i class="bi bi-activity"></i> Ritmo</h2>
+    <section class="dash-card" style="grid-area: ritmo;" data-tone="success" aria-labelledby="dashRitmoTitle">
+        <h2 id="dashRitmoTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-check2-all"></i></span> Concluídas</h2>
         <div class="d-flex align-items-baseline gap-3">
             <div><div class="dash-stat" id="dashToday">0</div><div class="small text-muted">hoje</div></div>
             <div><div class="dash-stat" id="dashWeek">0</div><div class="small text-muted">nos últimos 7 dias</div></div>
@@ -149,23 +181,25 @@
         <div class="dash-rhythm" id="dashRhythm" role="list" aria-label="Tarefas concluídas por dia, últimos 7 dias"></div>
     </section>
 
-    <section class="dash-card" style="grid-area: prazos;" aria-labelledby="dashPrazosTitle">
-        <h2 id="dashPrazosTitle"><i class="bi bi-hourglass-split"></i> Próximos 7 dias</h2>
+    <section class="dash-card" style="grid-area: prazos;" data-tone="primary" aria-labelledby="dashPrazosTitle">
+        <h2 id="dashPrazosTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-calendar-week"></i></span> Semana</h2>
         <div id="dashDeadlinesNext" class="d-flex flex-column gap-1"></div>
     </section>
 
-    <section class="dash-card" style="grid-area: projetos;" aria-labelledby="dashProjetosTitle">
-        <h2 id="dashProjetosTitle"><i class="bi bi-kanban"></i> Projetos <a href="/projects">Todos <i class="bi bi-arrow-right"></i></a></h2>
+    <section class="dash-card" style="grid-area: projetos;" data-tone="info" aria-labelledby="dashProjetosTitle">
+        <h2 id="dashProjetosTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-kanban"></i></span> Projetos <a href="/projects" title="Abrir Projetos" aria-label="Abrir Projetos"><i class="bi bi-arrow-right"></i></a></h2>
         <div id="dashProjects" class="dash-projects"></div>
     </section>
 
-    <section class="dash-card" style="grid-area: notas;" aria-labelledby="dashNotasTitle">
-        <h2 id="dashNotasTitle"><i class="bi bi-journal-text"></i> Notas <a href="/notes">Notas <i class="bi bi-arrow-right"></i></a></h2>
+    <section class="dash-card" style="grid-area: notas;" data-tone="secondary" aria-labelledby="dashNotasTitle">
+        <h2 id="dashNotasTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-journal-text"></i></span> Notas
+            <input type="search" class="form-control form-control-sm dash-head-ctl" id="dashNoteSearch" placeholder="Buscar nota (título ou texto)…" aria-label="Buscar notas">
+            <a href="/notes" title="Abrir Notas" aria-label="Abrir Notas"><i class="bi bi-arrow-right"></i></a></h2>
         <div id="dashNotes" class="d-flex flex-column gap-1"></div>
     </section>
 
-    <section class="dash-card" style="grid-area: listas;" aria-labelledby="dashListasTitle">
-        <h2 id="dashListasTitle"><i class="bi bi-check2-square"></i> Tarefas <a href="/tasks">Tasks <i class="bi bi-arrow-right"></i></a></h2>
+    <section class="dash-card" style="grid-area: listas;" data-tone="primary" aria-labelledby="dashListasTitle">
+        <h2 id="dashListasTitle"><span class="dash-ico" aria-hidden="true"><i class="bi bi-check2-square"></i></span> Tarefas <a href="/tasks" title="Abrir Tasks" aria-label="Abrir Tasks"><i class="bi bi-arrow-right"></i></a></h2>
         <div class="d-flex flex-wrap gap-1" id="dashListFilters" role="group" aria-label="Filtrar listas por prioridade"></div>
         <div id="dashLists" class="d-flex flex-column gap-1"></div>
     </section>
@@ -178,14 +212,29 @@
 <script>
 (function () {
     const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-    const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
     function colorVar(c) { return c ? `var(--bs-${c})` : 'var(--app-accent)'; }
     function icon(i, fallback) { const v = i || fallback; return v.startsWith('bi ') ? v : `bi ${v}`; }
     function parseDate(iso) { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); }
-    function shortDate(iso) { const d = parseDate(iso); return `${WEEKDAYS[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`; }
+    // Datas seguem a config de Eventos (eventos.formato_data / ano_completo),
+    // igual a formatDateLabel de templates/events.html
+    const SET = window.__settings || {};
+    function fmtDate(d, withYear) {
+        const dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yy = SET['eventos.ano_completo'] === 'false' ? String(d.getFullYear()).slice(-2) : String(d.getFullYear());
+        const f = SET['eventos.formato_data'];
+        if (!withYear) return f === 'dmy' || !f ? `${dd}/${mm}` : `${mm}/${dd}`;
+        return f === 'mdy' ? `${mm}/${dd}/${yy}` : f === 'ymd' ? `${yy}/${mm}/${dd}` : `${dd}/${mm}/${yy}`;
+    }
+    function shortDate(iso) { const d = parseDate(iso); return `${WEEKDAYS[d.getDay()]}, ${fmtDate(d, false)}`; }
+    // Contador de tarefas segue tarefas.contador (absoluto x/y | percentual x% | nenhum)
+    function fmtCount(p) {
+        const mode = SET['tarefas.contador'] || 'absoluto';
+        if (mode === 'nenhum' || !p) return '';
+        return mode === 'percentual' ? `${p.total ? Math.round(100 * p.done / p.total) : 0}%` : `${p.done}/${p.total}`;
+    }
     function timeAgo(iso) {
         if (!iso) return '';
         const mins = Math.round((Date.now() - new Date(iso + (iso.endsWith('Z') ? '' : 'Z'))) / 60000);
@@ -212,7 +261,7 @@
         const h = new Date().getHours();
         document.getElementById('dashGreeting').textContent = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
         const wd = d.toLocaleDateString('pt-BR', { weekday: 'long' });
-        document.getElementById('dashDate').textContent = `${wd[0].toUpperCase()}${wd.slice(1)}, ${d.getDate()} de ${MONTHS[d.getMonth()]}`;
+        document.getElementById('dashDate').textContent = `${wd[0].toUpperCase()}${wd.slice(1)}, ${fmtDate(d, true)}`;
     }
 
     // Evento que é prazo de algo: chip com o dono + link (lista/projeto)
@@ -249,7 +298,7 @@
             : empty('Nada na agenda hoje.', '/events', 'Abrir Eventos');
     }
 
-    // ── Foco ────────────────────────────────────────────────────────────
+    // ── Pendências ────────────────────────────────────────────────────────────
     const FOCUS_KEY = 'dashboard.focus_list';
     let focusLists = [];
     function focusReasons(f) {
@@ -267,7 +316,7 @@
         if (!focusLists.length) {
             picker.classList.add('d-none');
             progEl.innerHTML = '';
-            listEl.innerHTML = empty('Nada pendente em <strong>Fazer</strong>, com prazo hoje ou atrasado.');
+            listEl.innerHTML = empty('Sem pendências: nada em <strong>Fazer</strong>, com prazo hoje ou atrasado.');
             return;
         }
         picker.classList.remove('d-none');
@@ -275,23 +324,25 @@
         const sel = focusLists.find(f => f.id === saved) || focusLists[0];
         document.getElementById('dashFocusBtn').innerHTML = `
             <span class="dash-dot" style="--dash-color: ${colorVar(sel.color)};"></span>
-            <span class="text-truncate">${esc(sel.name)}</span>
-            <span class="d-flex gap-1 ms-auto">${focusReasons(sel)}</span>`;
+            <span class="text-truncate">${esc(sel.name)}</span>`;
         document.getElementById('dashFocusMenu').innerHTML = focusLists.map(f => `
             <li><button class="dropdown-item d-flex align-items-center gap-2${f.id === sel.id ? ' active' : ''}" type="button" data-dash-focus="${f.id}">
                 <span class="dash-dot" style="--dash-color: ${colorVar(f.color)};"></span>
                 <span class="flex-grow-1 min-w-0"><span class="d-block text-truncate">${esc(f.name)}</span>
-                    <span class="d-block small text-muted text-truncate">${esc([ctxText(f.context), `${f.progress.done}/${f.progress.total}`].filter(Boolean).join(' · '))}</span></span>
+                    <span class="d-block small text-muted text-truncate">${esc([ctxText(f.context), fmtCount(f.progress)].filter(Boolean).join(' · '))}</span></span>
                 <span class="d-flex gap-1 flex-shrink-0">${focusReasons(f)}</span>
             </button></li>`).join('');
         const p = sel.progress;
-        progEl.innerHTML = `<div class="d-flex justify-content-between small text-muted"><span>${esc(ctxText(sel.context))}</span><span>${p.done}/${p.total}</span></div>
+        // motivo (atrasado/prazo hoje/Fazer) fica aqui, não no seletor do título:
+        // no celular o seletor é estreito e o nome da lista vem primeiro
+        progEl.innerHTML = `<div class="d-flex align-items-center gap-1 small text-muted">${focusReasons(sel)}
+                <span class="text-truncate">${esc(ctxText(sel.context))}</span><span class="ms-auto">${fmtCount(p)}</span></div>
             <div class="dash-mini-progress" style="--dash-color: ${colorVar(sel.color)};"><div style="width: ${pct(p)}%;"></div></div>`;
         listEl.innerHTML = sel.tasks.map(t => `
             <label class="dash-row" style="--dash-color: ${colorVar(sel.color)}; cursor: pointer;">
                 <input type="checkbox" class="form-check-input" data-dash-toggle="${t.id}" aria-label="Concluir ${esc(t.name)}">
                 <span class="dash-main"><span class="dash-title">${esc(t.name)}</span></span>
-            </label>`).join('') + `<a class="small text-muted text-decoration-none align-self-end" href="${hrefOf('tasklist', sel.id)}">Abrir lista <i class="bi bi-box-arrow-up-right"></i></a>`;
+            </label>`).join('');
     }
     document.getElementById('dashFocusMenu').addEventListener('click', (e) => {
         const b = e.target.closest('[data-dash-focus]');
@@ -320,7 +371,7 @@
     function renderPrazos(data) {
         document.getElementById('dashDeadlinesNext').innerHTML = data.upcoming.length
             ? data.upcoming.map(dl => {
-                const prog = dl.progress && dl.progress.total ? `${dl.progress.done}/${dl.progress.total}` : '';
+                const prog = dl.progress && dl.progress.total ? fmtCount(dl.progress) : '';
                 const sub = [dl.kind === 'project' ? 'Prazo do projeto' : ctxText(dl.context), prog].filter(Boolean).join(' · ');
                 return `<a class="dash-row" href="${hrefOf(dl.kind, dl.id)}" style="--dash-color: ${colorVar(dl.color)};">
                     <i class="bi ${KIND_ICON[dl.kind]} text-muted"></i>
@@ -328,39 +379,70 @@
                     <span class="dash-pill">${dl.days === 1 ? 'Amanhã' : shortDate(dl.date)}</span>
                 </a>`;
             }).join('')
-            : empty('Nenhum prazo nos próximos 7 dias.');
+            : empty('Nenhum prazo nesta semana.');
     }
 
     function renderProjetos(data) {
         document.getElementById('dashProjects').innerHTML = data.projects.length ? data.projects.map(p => {
-            const total = p.progress_bar.reduce((s, c) => s + c.card_count, 0);
-            const lastCol = p.progress_bar[p.progress_bar.length - 1];
-            const done = total && lastCol ? Math.round(100 * lastCol.card_count / total) : 0;
             return `<a class="dash-row dash-project" href="/projects/${p.id}" style="--dash-color: ${colorVar(p.color)};">
                 <span class="d-flex align-items-center gap-2 min-w-0">
                     <i class="${icon(p.icon, 'bi-kanban')}" style="color: ${colorVar(p.color)};"></i>
                     <span class="dash-title fw-semibold flex-grow-1">${esc(p.name)}</span>
                     ${p.is_pinned ? '<i class="bi bi-pin-fill text-muted" title="Fixado"></i>' : ''}
                 </span>
-                <span class="dash-sub">${p.card_count} cards · ${done}% na última coluna${p.deadline ? ` · prazo ${shortDate(p.deadline.date)}` : ''}</span>
+                <span class="dash-sub d-flex flex-wrap gap-3">
+                    <span title="Listas de tarefas nos cards"><i class="bi bi-card-checklist"></i> ${p.tasklist_count}</span>
+                    <span title="Notas associadas"><i class="bi bi-journal-text"></i> ${p.note_ids.length}</span>
+                    <span title="Prazos (do projeto e das listas)"><i class="bi bi-calendar-event"></i> ${p.event_ids.length}</span>
+                    ${p.deadline ? `<span title="Prazo do projeto"><i class="bi bi-flag"></i> ${shortDate(p.deadline.date)}</span>` : ''}
+                </span>
                 <span class="dash-project-bar">${p.progress_bar.map(seg => `<div style="flex-grow: ${seg.card_count}; background: ${colorVar(seg.color)};" title="${seg.card_count} card(s)"></div>`).join('')}</span>
             </a>`;
         }).join('') : empty('Nenhum projeto ainda.', '/projects', 'Criar um projeto');
     }
 
+    // ── Notas: recentes, ou resultado da busca (título e trecho do texto) ─
+    let recentNotes = [];
+    const noteRow = (n) => `
+        <a class="dash-row" href="/notes?open=${n.id}" style="--dash-color: ${colorVar(n.color)};">
+            <i class="${icon(n.icon, 'bi-file-text')}" style="color: ${colorVar(n.color)};"></i>
+            <span class="dash-main"><span class="dash-title">${esc(n.title)}</span></span>
+            ${n.is_pinned ? '<i class="bi bi-pin-fill text-muted" title="Fixada"></i>' : ''}
+            ${n.updated_at ? `<span class="dash-pill">${timeAgo(n.updated_at)}</span>` : ''}
+        </a>`;
     function renderNotas(data) {
-        document.getElementById('dashNotes').innerHTML = data.notes.length ? data.notes.map(n => `
-            <a class="dash-row" href="/notes?open=${n.id}" style="--dash-color: ${colorVar(n.color)};">
-                <i class="${icon(n.icon, 'bi-file-text')}" style="color: ${colorVar(n.color)};"></i>
-                <span class="dash-main"><span class="dash-title">${esc(n.title)}</span></span>
-                ${n.is_pinned ? '<i class="bi bi-pin-fill text-muted" title="Fixada"></i>' : ''}
-                <span class="dash-pill">${timeAgo(n.updated_at)}</span>
-            </a>`).join('') : empty('Nenhuma nota ainda.', '/notes', 'Abrir Notas');
+        if (data) recentNotes = data.notes;
+        if (document.getElementById('dashNoteSearch').value.trim()) return;   // busca ativa manda
+        document.getElementById('dashNotes').innerHTML = recentNotes.length
+            ? recentNotes.map(n => noteRow(n)).join('') : empty('Nenhuma nota ainda.', '/notes', 'Abrir Notas');
     }
+    let noteSearchSeq = 0, noteSearchTimer = null;
+    async function searchNotes(q) {
+        const seq = ++noteSearchSeq;
+        const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`).then(x => x.json());
+        if (seq !== noteSearchSeq) return;   // chegou resposta de uma busca antiga
+        // bate no título primeiro, depois no texto; cada nota uma vez só
+        const byId = new Map();
+        [...r.notes.title, ...r.notes.content].forEach(n => { if (!byId.has(n.id)) byId.set(n.id, n); });
+        const hits = [...byId.values()].slice(0, 8);
+        document.getElementById('dashNotes').innerHTML = hits.length
+            ? hits.map(n => noteRow(n)).join('')
+            : empty(`Nenhuma nota com "${esc(q)}".`);
+    }
+    document.getElementById('dashNoteSearch').addEventListener('input', (e) => {
+        clearTimeout(noteSearchTimer);
+        const q = e.target.value.trim();
+        if (!q) { noteSearchSeq++; renderNotas(); return; }
+        noteSearchTimer = setTimeout(() => searchNotes(q), 200);
+    });
+    document.getElementById('dashNoteSearch').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') document.querySelector('#dashNotes a.dash-row')?.click();   // Enter abre a 1ª
+        if (e.key === 'Escape') { e.target.value = ''; noteSearchSeq++; renderNotas(); }
+    });
 
     // ── Tarefas: listas recentes, filtro pela prioridade da lista ───────
-    const LIST_FILTERS = [{ k: 'all', l: 'Todos', c: 'var(--app-accent)' }, { k: 1 }, { k: 2 }, { k: 3 }]
-        .map(f => f.k === 'all' ? f : { k: f.k, l: RANKS[f.k].l, c: `var(--bs-${RANKS[f.k].c})` });
+    const LIST_FILTERS = [{ k: 'all', l: 'Todos', c: 'var(--app-accent)', on: 'var(--app-accent-contrast)' }, { k: 1 }, { k: 2 }, { k: 3 }]
+        .map(f => f.k === 'all' ? f : { k: f.k, l: RANKS[f.k].l, c: `var(--bs-${RANKS[f.k].c})`, on: `var(--on-${RANKS[f.k].c})` });
     const LIST_LIMIT = 6;
     let listFilter = 'all', allLists = [];
     function renderTarefas(data) {
@@ -368,14 +450,14 @@
         document.getElementById('dashListFilters').innerHTML = LIST_FILTERS.map(f => {
             const n = f.k === 'all' ? allLists.length : allLists.filter(l => l.rank === f.k).length;
             return `<input type="radio" class="btn-check" name="dashListFilter" id="dashLF${f.k}" value="${f.k}" ${String(listFilter) === String(f.k) ? 'checked' : ''}>
-                <label class="dash-chip" for="dashLF${f.k}" style="--chip: ${f.c};">${f.l} ${n}</label>`;
+                <label class="dash-chip" for="dashLF${f.k}" style="--chip: ${f.c}; --chip-on: ${f.on};">${f.l} ${n}</label>`;
         }).join('');
         const shown = allLists.filter(l => listFilter === 'all' || l.rank === listFilter).slice(0, LIST_LIMIT);
         document.getElementById('dashLists').innerHTML = shown.length ? shown.map(l => `
             <a class="dash-row" href="/tasks?open_list=${l.id}" style="--dash-color: ${colorVar(l.color)};">
                 <i class="${icon(l.icon, 'bi-check2-square')}" style="color: ${colorVar(l.color)};"></i>
                 <span class="dash-main"><span class="dash-title">${esc(l.name)}</span>
-                    <span class="dash-sub">${esc([ctxText(l.context), l.progress.total ? `${l.progress.done}/${l.progress.total} concluídas` : 'sem tarefas', timeAgo(l.updated_at)].filter(Boolean).join(' · '))}</span>
+                    <span class="dash-sub">${esc([ctxText(l.context), l.progress.total ? (fmtCount(l.progress) && `${fmtCount(l.progress)} concluídas`) : 'sem tarefas', timeAgo(l.updated_at)].filter(Boolean).join(' · '))}</span>
                     ${l.progress.total ? `<div class="dash-mini-progress"><div style="width: ${pct(l.progress)}%;"></div></div>` : ''}</span>
                 ${rankBadge(l.rank)}
             </a>`).join('')
@@ -404,21 +486,7 @@
         if (!id) return;
         e.target.closest('.dash-row').classList.add('leaving');
         await fetch(`/api/tasks/${id}/toggle`, { method: 'POST' });
-        setTimeout(load, 250);   // sai do Foco (a lista some ao bater 100%) e entra no Ritmo
-    });
-
-    // Criar = cria e abre (padrão do app)
-    document.getElementById('dashNewNote').addEventListener('click', async () => {
-        const n = await fetch('/api/notes', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Nova nota' }),
-        }).then(r => r.json());
-        window.location.href = `/notes?open=${n.id}`;
-    });
-    document.getElementById('dashNewProject').addEventListener('click', async () => {
-        const p = await fetch('/api/projects', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Novo projeto' }),
-        }).then(r => r.json());
-        window.location.href = `/projects/${p.id}`;
+        setTimeout(load, 250);   // sai de Pendências (a lista some ao bater 100%) e entra em Concluídas
     });
 
     load();

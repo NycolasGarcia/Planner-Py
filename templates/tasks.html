@@ -1,4 +1,5 @@
 {% extends "common/base.html" %}
+{% from "common/sort_menu.html" import sort_dropdown %}
 
 {% block title %}Tasks - Planner App{% endblock %}
 
@@ -60,21 +61,7 @@
         <!-- Busca + Ordenação (mesmo padrão de Notas) -->
         <div class="d-flex gap-1 mb-3">
             <input type="text" class="form-control form-control-sm shadow-sm" placeholder="Buscar listas..." id="taskListSearch">
-            <div class="dropdown flex-shrink-0">
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" title="Ordenar">
-                    <i class="bi bi-sort-down"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                    <li><h6 class="dropdown-header">Ordenar por</h6></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="alpha" data-dir="asc"><i class="bi bi-sort-alpha-down me-1"></i>A → Z</a></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="alpha" data-dir="desc"><i class="bi bi-sort-alpha-up me-1"></i>Z → A</a></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="created" data-dir="asc"><i class="bi bi-clock me-1"></i>Criação ↑</a></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="created" data-dir="desc"><i class="bi bi-clock me-1"></i>Criação ↓</a></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="updated" data-dir="asc"><i class="bi bi-clock-history me-1"></i>Modificação ↑</a></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="updated" data-dir="desc"><i class="bi bi-clock-history me-1"></i>Modificação ↓</a></li>
-                    <li><a class="dropdown-item tl-sort-opt" href="#" data-sort="color" data-dir="asc"><i class="bi bi-palette me-1"></i>Cor</a></li>
-                </ul>
-            </div>
+            {{ sort_dropdown('tl-sort-opt') }}
         </div>
 
         <div class="flex-grow-1 overflow-auto">
@@ -171,20 +158,7 @@
             <!-- Busca + Ordenação dentro da lista -->
             <div class="d-flex gap-1 mb-2 flex-shrink-0">
                 <input type="text" class="form-control form-control-sm" placeholder="Buscar nesta lista..." id="taskSearch">
-                <div class="dropdown flex-shrink-0">
-                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" title="Ordenar">
-                        <i class="bi bi-sort-down"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><h6 class="dropdown-header">Ordenar por</h6></li>
-                        <li><a class="dropdown-item t-sort-opt" href="#" data-sort="alpha" data-dir="asc"><i class="bi bi-sort-alpha-down me-1"></i>A → Z</a></li>
-                        <li><a class="dropdown-item t-sort-opt" href="#" data-sort="alpha" data-dir="desc"><i class="bi bi-sort-alpha-up me-1"></i>Z → A</a></li>
-                        <li><a class="dropdown-item t-sort-opt" href="#" data-sort="created" data-dir="asc"><i class="bi bi-clock me-1"></i>Criação ↑</a></li>
-                        <li><a class="dropdown-item t-sort-opt" href="#" data-sort="created" data-dir="desc"><i class="bi bi-clock me-1"></i>Criação ↓</a></li>
-                        <li><a class="dropdown-item t-sort-opt" href="#" data-sort="updated" data-dir="asc"><i class="bi bi-clock-history me-1"></i>Modificação ↑</a></li>
-                        <li><a class="dropdown-item t-sort-opt" href="#" data-sort="updated" data-dir="desc"><i class="bi bi-clock-history me-1"></i>Modificação ↓</a></li>
-                    </ul>
-                </div>
+                {{ sort_dropdown('t-sort-opt') }}
             </div>
 
             <!-- Vazias (por fazer) sempre primeiro, Concluídas depois — cada
@@ -234,7 +208,6 @@
 <script>
 (function () {
     const COLORS = ['secondary', 'info', 'primary', 'success', 'warning', 'danger'];
-    const COLOR_ORDER = Object.fromEntries(COLORS.map((c, i) => [c, i]));
     function colorOrAccent(c) { return COLORS.includes(c) ? c : 'accent'; }
     function escHtml(s) {
         const d = document.createElement('div');
@@ -373,8 +346,6 @@
             arr.sort((a, b) => dir * a.name.localeCompare(b.name));
         } else if (tlSortBy === 'updated') {
             arr.sort((a, b) => dir * (new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at)));
-        } else if (tlSortBy === 'color') {
-            arr.sort((a, b) => (COLOR_ORDER[a.color] ?? 99) - (COLOR_ORDER[b.color] ?? 99));
         } else {
             arr.sort((a, b) => dir * (a.created_at || '').localeCompare(b.created_at || ''));
         }

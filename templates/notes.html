@@ -1,4 +1,5 @@
 {% extends "common/base.html" %}
+{% from "common/sort_menu.html" import sort_dropdown %}
 
 {% block title %}Notas - Planner App{% endblock %}
 
@@ -74,7 +75,7 @@
         z-index: 5;
         position: absolute; inset: auto 0 1rem 0; margin: 0 auto; width: fit-content;
         padding: .4rem .9rem; border-radius: 2rem;
-        background: var(--app-accent); color: #fff; font-size: .85rem; pointer-events: none;
+        background: var(--app-accent); color: var(--app-accent-contrast); font-size: .85rem; pointer-events: none;
     }
 </style>
 {% endblock %}
@@ -148,22 +149,7 @@
             <input type="text"
                    class="form-control form-control-sm shadow-sm"
                    placeholder="Buscar notas..." id="noteSearch">
-            <div class="dropdown flex-shrink-0">
-                <button class="btn btn-sm btn-outline-secondary" type="button"
-                        data-bs-toggle="dropdown" title="Ordenar" id="sortBtn">
-                    <i class="bi bi-sort-down" id="sortIcon"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                    <li><h6 class="dropdown-header">Ordenar por</h6></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="alpha" data-dir="asc"><i class="bi bi-sort-alpha-down me-1"></i>A → Z</a></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="alpha" data-dir="desc"><i class="bi bi-sort-alpha-up me-1"></i>Z → A</a></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="order" data-dir="asc"><i class="bi bi-clock me-1"></i>Criação ↑</a></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="order" data-dir="desc"><i class="bi bi-clock me-1"></i>Criação ↓</a></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="updated" data-dir="asc"><i class="bi bi-clock-history me-1"></i>Modificação ↑</a></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="updated" data-dir="desc"><i class="bi bi-clock-history me-1"></i>Modificação ↓</a></li>
-                    <li><a class="dropdown-item sort-opt" href="#" data-sort="color" data-dir="asc"><i class="bi bi-palette me-1"></i>Cor</a></li>
-                </ul>
-            </div>
+            {{ sort_dropdown('sort-opt', 'sortBtn', 'sortIcon') }}
         </div>
 
         <!-- Seções -->
@@ -348,7 +334,6 @@
     // valor null/vazio/desconhecido vira a 7ª cor "virtual" — accent —
     // que segue a Cor Principal do sistema (Settings > Customização).
     const COLORS = ['secondary', 'info', 'primary', 'success', 'warning', 'danger'];
-    const COLOR_ORDER = Object.fromEntries(COLORS.map((c, i) => [c, i]));
     function colorOrAccent(c) { return COLORS.includes(c) ? c : 'accent'; }
     // 'accent' não é --bs-accent (não existe) — é --app-accent, definida em
     // base.html. As 6 cores literais continuam em --bs-<cor> normalmente.
@@ -362,7 +347,7 @@
     let selectMode    = false;
     let selectedIds   = new Set();
     let allNotes      = [];
-    const [_defaultSortBy, _defaultSortDir] = (window.__settings?.['notas.default_sort'] || 'order-asc').split('-');
+    const [_defaultSortBy, _defaultSortDir] = (window.__settings?.['notas.default_sort'] || 'manual-asc').split('-');
     let sortBy        = _defaultSortBy;
     let sortDir        = _defaultSortDir || 'asc';
     let isDirty       = false;
@@ -584,37 +569,28 @@
     }
 
     // ── Sort ──────────────────────────────────────────────────────────────
+    // Mesmas opções de templates/common/sort_menu.html: manual (ordem de
+    // arrastar), alpha, created, updated.
     function sortNotes(notes) {
         return [...notes].sort((a, b) => {
-            if (sortBy === 'alpha') {
-                const cmp = a.title.localeCompare(b.title);
-                return sortDir === 'asc' ? cmp : -cmp;
-            }
-            if (sortBy === 'updated') {
-                const cmp = new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at);
-                return sortDir === 'asc' ? cmp : -cmp;
-            }
-            if (sortBy === 'color') {
-                return (COLOR_ORDER[a.color] ?? 99) - (COLOR_ORDER[b.color] ?? 99);
-            }
-            const cmp = (a.order ?? 0) - (b.order ?? 0);
-            return sortDir === 'asc' ? cmp : -cmp;
+            let cmp;
+            if (sortBy === 'alpha') cmp = a.title.localeCompare(b.title);
+            else if (sortBy === 'updated') cmp = new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at);
+            else if (sortBy === 'created') cmp = (a.created_at || '').localeCompare(b.created_at || '');
+            else return (a.order ?? 0) - (b.order ?? 0);   // manual
+            return sortDir === 'desc' ? -cmp : cmp;
         });
     }
 
     function sortFolders(folders) {
         return [...folders].sort((a, b) => {
+            let cmp;
             // Pastas não têm "última modificação" própria — cai pro
             // alfabético nesse modo, é o critério mais previsível disponível.
-            if (sortBy === 'alpha' || sortBy === 'updated') {
-                const cmp = a.name.localeCompare(b.name);
-                return sortDir === 'asc' ? cmp : -cmp;
-            }
-            if (sortBy === 'color') {
-                return (COLOR_ORDER[a.color] ?? 99) - (COLOR_ORDER[b.color] ?? 99);
-            }
-            const cmp = (a.order ?? 0) - (b.order ?? 0);
-            return sortDir === 'asc' ? cmp : -cmp;
+            if (sortBy === 'alpha' || sortBy === 'updated') cmp = a.name.localeCompare(b.name);
+            else if (sortBy === 'created') cmp = (a.created_at || '').localeCompare(b.created_at || '');
+            else return (a.order ?? 0) - (b.order ?? 0);   // manual
+            return sortDir === 'desc' ? -cmp : cmp;
         });
     }
 
@@ -1062,9 +1038,9 @@
             if ('folder_id' in payload) n.folder_id = payload.folder_id;
             if ('is_pinned' in payload) n.is_pinned = payload.is_pinned;
         });
-        // Arrastar sempre vira a nova ordem "Criação" — sem isso, reabrir a
+        // Arrastar sempre volta pra ordem "Manual" — sem isso, reabrir a
         // sidebar num outro critério (A→Z etc.) faria o arrasto sumir de vista.
-        sortBy = 'order';
+        sortBy = 'manual';
         sortDir = 'asc';
         renderSidebar();
     }
@@ -1100,7 +1076,7 @@
             const f = allFolders.find(x => x.id === id);
             if (f) f.order = idx;
         });
-        sortBy = 'order';
+        sortBy = 'manual';
         sortDir = 'asc';
         renderSidebar();
     }

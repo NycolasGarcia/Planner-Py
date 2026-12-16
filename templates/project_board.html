@@ -142,7 +142,7 @@
     }
     .pn-chip:hover { background: color-mix(in srgb, var(--pn-color) 15%, transparent); }
     .btn-check:checked + .pn-chip,
-    .pn-chip.active { background: var(--pn-color); color: #fff; }
+    .pn-chip.active { background: var(--pn-color); color: var(--pn-on, #fff); }
     .btn-check:disabled + .pn-chip { opacity: .4; cursor: default; background: transparent; }
     .btn-check:focus-visible + .pn-chip,
     .pn-note button:focus-visible { outline: .15rem solid var(--pn-color); outline-offset: .15rem; }
@@ -820,9 +820,11 @@
     let notesFilter = 'all';
     let relatedNotes = [];   // [{ note, info: {via_folder_id, from_project, column_ids} }]
 
-    function projectColor() { return colorVar(colorOrAccent(currentProject.color)); }
+    // Nomes de cor (primary, warning, accent...): colorVar() pinta, onVar() é o texto por cima
+    function onVar(c) { return c === 'accent' ? 'var(--app-accent-contrast)' : `var(--on-${c})`; }
+    function projectColor() { return colorOrAccent(currentProject.color); }
     function columnById(id) { return currentProject.columns.find(c => c.id === id); }
-    function columnColor(id) { return colorVar(colorOrAccent(columnById(id)?.color)); }
+    function columnColor(id) { return colorOrAccent(columnById(id)?.color); }
 
     function matchesFilter(info, f) {
         if (f === 'all') return true;
@@ -850,7 +852,7 @@
             const id = `pnFilter-${o.value}`;
             return `<input type="radio" class="btn-check" name="pnFilter" id="${id}" value="${o.value}" autocomplete="off"
                            ${notesFilter === o.value ? 'checked' : ''} ${n ? '' : 'disabled'}>
-                    <label class="pn-chip" for="${id}" style="--pn-color: ${o.color};">
+                    <label class="pn-chip" for="${id}" style="--pn-color: ${colorVar(o.color)}; --pn-on: ${onVar(o.color)};">
                         ${o.icon ? `<i class="${escHtml(o.icon)}"></i>` : ''}${escHtml(o.label)}
                         <span class="pn-count">${n}</span>
                     </label>`;
@@ -883,7 +885,7 @@
         tabsEl.innerHTML = visible.map(({ note, info }) => {
             const active = note.id === activeNotesPanelNoteId;
             const fid = info.via_folder_id;
-            return `<span class="pn-chip pn-note${active ? ' active' : ''}" style="--pn-color: ${noteColor(info)};">
+            return `<span class="pn-chip pn-note${active ? ' active' : ''}" style="--pn-color: ${colorVar(noteColor(info))}; --pn-on: ${onVar(noteColor(info))};">
                 ${fid ? `<a href="/notes?folder=${fid}" class="pn-folder-link" title="Abrir a pasta" aria-label="Abrir a pasta de ${escHtml(note.title)}"><i class="bi bi-folder2"></i></a>` : ''}
                 <button type="button" role="tab" aria-selected="${active}" data-note-id="${note.id}">
                     <i class="${escHtml(note.icon || 'bi bi-file-text')}"></i> ${escHtml(note.title)}

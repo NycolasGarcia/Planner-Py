@@ -14,11 +14,12 @@ DEFAULT_SETTINGS = {
     'customizacao.resolucao':       '1280x720',
     'customizacao.orientacao':      'horizontal',
     'customizacao.fonte':           'default',
+    'dashboard.tema':               'bland',   # 'bland' | 'colorful' | 'accent'
     'notas.folders_open_default': 'false',
     'notas.preview_font_size':    '16',
     'notas.preview_font_family':  'default',
     'notas.default_open_mode':    'edit',
-    'notas.default_sort':         'order-asc',
+    'notas.default_sort':         'manual-asc',  # mesmas opções de templates/common/sort_menu.html
     'notas.render_accent':        'secondary',
     'notas.toolbar_position':     'auto',
     'notas.lixeira_visibilidade':  'if-has-items',

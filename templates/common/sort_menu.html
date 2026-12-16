@@ -1,0 +1,41 @@
+{#
+  Fonte única das opções de ordenação (Notas, listas e tarefas de Tasks,
+  e os selects de "Ordenação padrão" em Settings): mesmas opções, mesma
+  ordem, mesmos nomes. Valor = "<critério>-<direção>":
+    manual  — a ordem de arrastar (só asc)
+    alpha   — nome/título
+    created — data de criação
+    updated — última modificação
+  Sem "Cor" (removido 2026-12-16).
+#}
+{% set SORT_OPTIONS = [
+    ('manual',  'asc',  'bi-arrows-move',       'Manual (minha ordem)'),
+    ('alpha',   'asc',  'bi-sort-alpha-down',   'A → Z'),
+    ('alpha',   'desc', 'bi-sort-alpha-up',     'Z → A'),
+    ('created', 'asc',  'bi-clock',             'Criação ↑'),
+    ('created', 'desc', 'bi-clock',             'Criação ↓'),
+    ('updated', 'asc',  'bi-clock-history',     'Modificação ↑'),
+    ('updated', 'desc', 'bi-clock-history',     'Modificação ↓'),
+] %}
+
+{# Dropdown do botão "Ordenar"; opt_class identifica os itens pro JS da página #}
+{% macro sort_dropdown(opt_class, btn_id=None, icon_id=None) %}
+<div class="dropdown flex-shrink-0">
+    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" title="Ordenar" aria-label="Ordenar"{% if btn_id %} id="{{ btn_id }}"{% endif %}>
+        <i class="bi bi-sort-down"{% if icon_id %} id="{{ icon_id }}"{% endif %}></i>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end">
+        <li><h6 class="dropdown-header">Ordenar por</h6></li>
+        {% for sort, dir, icon, label in SORT_OPTIONS %}
+        <li><a class="dropdown-item {{ opt_class }}" href="#" data-sort="{{ sort }}" data-dir="{{ dir }}"><i class="bi {{ icon }} me-1"></i>{{ label }}</a></li>
+        {% endfor %}
+    </ul>
+</div>
+{% endmacro %}
+
+{# <option>s do select de "Ordenação padrão" em Settings #}
+{% macro sort_select_options() %}
+{% for sort, dir, icon, label in SORT_OPTIONS %}
+<option value="{{ sort }}-{{ dir }}">{{ label }}</option>
+{% endfor %}
+{% endmacro %}

@@ -31,6 +31,15 @@
                 --app-accent-text-emphasis: var(--bs-{{ _accent }}-text-emphasis);
                 --app-accent-bg-subtle: var(--bs-{{ _accent }}-bg-subtle);
                 --app-accent-border-subtle: var(--bs-{{ _accent }}-border-subtle);
+                /* Texto SOBRE cada cor (fundo cheio): amarelo (warning) e
+                   azul claro (info) pedem preto, o resto branco — mesma regra
+                   do Bootstrap em .btn-warning/.btn-info/.text-bg-*. O accent
+                   herda da cor escolhida, então accent amarelo também usa
+                   preto. Use var(--on-<cor>) / var(--app-accent-contrast) em
+                   vez de #fff fixo. */
+                --on-primary: #fff; --on-secondary: #fff; --on-success: #fff;
+                --on-danger: #fff; --on-warning: #000; --on-info: #000;
+                --app-accent-contrast: var(--on-{{ _accent }});
                 /* Usada pela utility .focus-ring do Bootstrap (não pelos
                    :focus hardcoded abaixo — esses precisam de override
                    próprio, ver comentário mais adiante). */
@@ -43,21 +52,21 @@
                 accent-color: var(--app-accent);
             }
             .text-accent { color: rgba(var(--app-accent-rgb), 1) !important; }
-            .bg-accent { background-color: rgba(var(--app-accent-rgb), 1) !important; }
+            .bg-accent { background-color: rgba(var(--app-accent-rgb), 1) !important; color: var(--app-accent-contrast); }
             .bg-accent-subtle { background-color: var(--app-accent-bg-subtle) !important; }
             .border-accent { border-color: rgba(var(--app-accent-rgb), 1) !important; }
             .border-accent-subtle { border-color: var(--app-accent-border-subtle) !important; }
             .btn-accent {
-                --bs-btn-color: #fff;
+                --bs-btn-color: var(--app-accent-contrast);
                 --bs-btn-bg: var(--app-accent);
                 --bs-btn-border-color: var(--app-accent);
-                --bs-btn-hover-color: #fff;
+                --bs-btn-hover-color: var(--app-accent-contrast);
                 --bs-btn-hover-bg: color-mix(in srgb, var(--app-accent) 85%, black);
                 --bs-btn-hover-border-color: color-mix(in srgb, var(--app-accent) 80%, black);
-                --bs-btn-active-color: #fff;
+                --bs-btn-active-color: var(--app-accent-contrast);
                 --bs-btn-active-bg: color-mix(in srgb, var(--app-accent) 80%, black);
                 --bs-btn-active-border-color: color-mix(in srgb, var(--app-accent) 75%, black);
-                --bs-btn-disabled-color: #fff;
+                --bs-btn-disabled-color: var(--app-accent-contrast);
                 --bs-btn-disabled-bg: var(--app-accent);
                 --bs-btn-disabled-border-color: var(--app-accent);
                 --bs-btn-focus-shadow-rgb: var(--app-accent-rgb);
@@ -65,10 +74,10 @@
             .btn-outline-accent {
                 --bs-btn-color: var(--app-accent);
                 --bs-btn-border-color: var(--app-accent);
-                --bs-btn-hover-color: #fff;
+                --bs-btn-hover-color: var(--app-accent-contrast);
                 --bs-btn-hover-bg: var(--app-accent);
                 --bs-btn-hover-border-color: var(--app-accent);
-                --bs-btn-active-color: #fff;
+                --bs-btn-active-color: var(--app-accent-contrast);
                 --bs-btn-active-bg: var(--app-accent);
                 --bs-btn-active-border-color: var(--app-accent);
                 --bs-btn-disabled-color: var(--app-accent);
@@ -89,7 +98,7 @@
             .nav-pills .show > .nav-link.settings-tab,
             #projectNotesTabs .nav-link.active {
                 background-color: var(--app-accent);
-                color: #fff;
+                color: var(--app-accent-contrast);
             }
             /* Links de NAVEGAÇÃO do próprio app (sidebar, abas de Settings)
                herdam --bs-link-color por padrão — mesma variável de link
