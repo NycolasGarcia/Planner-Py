@@ -12,7 +12,6 @@ from models.event import Event
 from models.note import Note
 from models.settings import Setting
 
-from routes.links import sync_card_tasklist_rank
 from models.note_folder import NoteFolder
 from routes.tasks import (
     _apply_deadline, _serialize_deadline, _delete_owned_event, _task_is_done,
@@ -35,21 +34,18 @@ def project_board(project_id):
 # ---------- Serialização ----------
 
 def _card_effective_source(db, card):
-    # Sem meio-termo (ver models/project_card.py): card linkado a uma
-    # TaskList usa nome/nota/prazo/progresso/RANK dela, sempre lidos na
-    # hora (nunca copiados) — desvincular volta a usar os campos próprios
-    # do card, que continuam intactos no banco o tempo todo. Rank é
-    # decidido na TaskList quando linkado (não no Card) — mesmo campo que
-    # Card.rank, ver models/task_list.py. Sem cor/ícone: nenhum dos dois
-    # existe mais em Card nem é usado visualmente em lugar nenhum do board.
+    # Card linkado a uma TaskList usa nome/nota/prazo/progresso/prioridade
+    # dela, sempre lidos na hora (nunca copiados). Prioridade e prazo só
+    # existem na TaskList: card sem lista não tem nenhum dos dois.
+    # Desvincular volta a usar nome/nota próprios do card, que continuam
+    # intactos no banco o tempo todo.
     if card.tasklist_id:
         tl = db.get(TaskList, card.tasklist_id)
         if tl:
             event = db.get(Event, tl.event_id) if tl.event_id else None
             progress = {'done': sum(1 for t in tl.tasks if _task_is_done(t)), 'total': len(tl.tasks)}
             return tl.name, tl.notes_id, event, progress, tl.rank, tl.note_folder_id
-    event = db.get(Event, card.event_id) if card.event_id else None
-    return card.name, card.notes_id, event, None, card.rank, card.note_folder_id
+    return card.name, card.notes_id, None, None, None, card.note_folder_id
 
 
 def _serialize_card(card, db):
@@ -220,15 +216,12 @@ CARD_DESCRIPTION_MAX_LEN = 200
 
 
 def _apply_card_fields(db, card, data):
-    # description/rank são SEMPRE do card (o link com tasklist nunca mexe
-    # neles) — description limitada a 200 chars, não é pra virar um bloco
-    # de texto (o mini-card só mostra um resumo curto). name/notes_id/
-    # deadline/RANK só têm efeito quando o card não está E não vai ficar
-    # linkado — sem meio-termo (ver models/project_card.py e
-    # models/task_list.py): se tasklist_id (o valor final, considerando
-    # essa própria requisição) é verdadeiro, esses campos são ignorados —
-    # a fonte de verdade passa a ser a TaskList vinculada (rank incluso:
-    # quem edita é TaskList.rank, via routes/tasks.py).
+    # description é SEMPRE do card (o link com tasklist nunca mexe nela),
+    # limitada a 200 chars (o mini-card só mostra um resumo curto).
+    # name/notes_id só têm efeito quando o card não está E não vai ficar
+    # linkado: se tasklist_id (o valor final, considerando essa própria
+    # requisição) é verdadeiro, a fonte de verdade é a TaskList. Prioridade
+    # e prazo nem passam por aqui: moram só na TaskList (routes/tasks.py).
     if 'description' in data:
         desc = (data['description'] or None)
         card.description = desc[:CARD_DESCRIPTION_MAX_LEN] if desc else None
@@ -244,24 +237,9 @@ def _apply_card_fields(db, card, data):
             card.notes_id = data['notes_id']
             if data['notes_id']:
                 card.note_folder_id = None
-        if 'deadline' in data:
-            _apply_deadline(db, card, data['deadline'])
 
-    # Prioridade card<->lista é uma só (ver routes/links.py): editar
-    # qualquer um dos lados grava nos dois; vincular fica com a mais alta.
-    if 'tasklist_id' in data and data['tasklist_id'] and data['tasklist_id'] != card.tasklist_id:
+    if 'tasklist_id' in data:
         card.tasklist_id = data['tasklist_id']
-        tl = db.get(TaskList, card.tasklist_id)
-        if tl:
-            sync_card_tasklist_rank(card, tl, use_higher=True)
-    elif 'tasklist_id' in data:
-        card.tasklist_id = data['tasklist_id']
-    if 'rank' in data:
-        tl = db.get(TaskList, card.tasklist_id) if card.tasklist_id else None
-        if tl:
-            sync_card_tasklist_rank(card, tl, rank=data['rank'])
-        else:
-            card.rank = data['rank']
     if 'column_id' in data:
         card.column_id = data['column_id']
 
@@ -311,7 +289,6 @@ def _delete_card_cascade(db, card, tl_retention):
     # pegadinha de FK do _delete_owned_event — se a tasklist já estiver na
     # lixeira (hard-delete de verdade), o card ainda apontando pra ela
     # quebra com FOREIGN KEY constraint.
-    _delete_owned_event(db, card)
     tl = card.task_list
     if tl:
         card.tasklist_id = None

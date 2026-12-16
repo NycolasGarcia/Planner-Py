@@ -14,22 +14,17 @@ class Card(Base):
     # Limitada a 200 chars (ver routes/projects.py _apply_card_fields) — não
     # é renderizada por inteiro no mini-card, só um resumo curto.
     description = Column(Text, nullable=True)
-    rank = Column(Integer, nullable=True)
 
-    # Sem color/icon próprios — a faixa lateral do mini-card vem do rank
-    # (ver templates/project_board.html), nunca de uma cor/ícone livre por
-    # card (removidos: não tinham uso visual em lugar nenhum do board).
+    # Sem color/icon/rank/prazo próprios: prioridade (Eisenhower) e prazo
+    # moram só na TaskList. Card com lista vinculada mostra os da lista (a
+    # faixa lateral do mini-card vem do rank dela); card sem lista não tem
+    # nenhum dos dois (ver routes/projects.py _card_effective_source).
     column_id = Column(Integer, ForeignKey("project_columns.id"), nullable=False)
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
     # Slot de nota aceita nota OU pasta (nunca os dois): setar um zera o
     # outro (ver routes/links.py). Pasta é dinâmica: valem as notas que
     # estiverem nela no momento.
     note_folder_id = Column(Integer, ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True)
-
-    # Prazo próprio do card — diferente de Task (sem prazo próprio, só a
-    # TaskList tem), Card é a unidade de trabalho de verdade dentro do board
-    # (mesmo padrão de TaskList.event_id — ver models/task_list.py).
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True)
 
     # unique=True: um card tem NO MÁXIMO uma tasklist (era o inverso antes —
     # TaskList.card_id — o que deixava N tasklists apontarem pro mesmo card

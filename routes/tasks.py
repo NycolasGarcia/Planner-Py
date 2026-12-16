@@ -49,7 +49,6 @@ def _serialize_task(task):
         'id':           task.id,
         'task_list_id': task.task_list_id,
         'name':         task.name,
-        'rank':         task.rank,
         'order':        task.order,
         'is_done':      _task_is_done(task),
         'last_check':   task.last_check.isoformat() if task.last_check else None,
@@ -211,10 +210,6 @@ def _apply_tasklist_fields(db, tl, data):
         tl.is_pinned = bool(data['is_pinned'])
     if 'rank' in data:
         tl.rank = data['rank']
-        # Card e lista vinculados têm UMA prioridade só (ver routes/links.py)
-        card = db.execute(select(Card).where(Card.tasklist_id == tl.id)).scalar_one_or_none()
-        if card:
-            card.rank = tl.rank
     if 'notes_id' in data:
         # slot de nota é nota OU pasta (ver routes/links.py)
         tl.notes_id = data['notes_id']
@@ -226,15 +221,13 @@ def _apply_tasklist_fields(db, tl, data):
 
 
 def _apply_task_fields(db, task, data):
-    # Task só tem nome, rank e last_check (concluída) — sem cor, ícone,
-    # nota vinculada ou prazo próprios (ver models/task.py).
+    # Task só tem nome e last_check (concluída): sem cor, ícone, nota
+    # vinculada, prazo ou prioridade próprios (ver models/task.py).
     if 'name' in data:
         name = (data['name'] or '').strip()
         if not name:
             raise ValueError('name is required')
         task.name = name
-    if 'rank' in data:
-        task.rank = data['rank']
     task.updated_at = datetime.utcnow()
 
 

@@ -12,3 +12,4 @@ from .settings import settings_bp
 from .profile import profile_bp
 
 from .links import links_bp
+from .dashboard import dashboard_bp

@@ -9,3 +9,5 @@ __pycache__/
 *.pyo
 bootup.log
 settings.json
+# backups automáticos antes de migrações de modelo
+planner.db.bak-*

@@ -1,3 +1,5 @@
+import os
+import shutil
 from datetime import datetime
 
 from sqlalchemy import text
@@ -148,7 +150,7 @@ def _migrate_columns_drop_width(conn):
 
 def _migrate_cards_drop_own_visuals(conn):
     # Card deixou de ter cor/ícone próprios — a faixa lateral do mini-card
-    # vem do rank (ver templates/project_board.html). Nenhuma das 2 colunas
+    # vem do rank da lista vinculada (ver templates/project_board.html). Nenhuma das 2 colunas
     # participa de FK, então DROP COLUMN direto funciona.
     cols = {c[1] for c in conn.execute(text("PRAGMA table_info(project_cards)")).fetchall()}
     for col in ("color", "icon"):
@@ -202,6 +204,77 @@ def _reset_task_project_schema(conn):
         count = conn.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar()
         if count == 0:
             conn.execute(text(f"DROP TABLE {table}"))
+
+
+def _backup_before_rank_deadline_move():
+    # Mudança de modelo (prioridade e prazo passam a morar só na TaskList)
+    # mexe em dado real: antes de migrar, copia o arquivo do banco pra
+    # planner.db.bak-AAAAMMDD-HHMMSS ao lado. Só roda se ainda houver alguma
+    # coluna antiga (tasks.rank, project_cards.rank/event_id); depois disso
+    # nunca mais.
+    db_path = engine.url.database
+    if not db_path or db_path == ":memory:" or not os.path.exists(db_path):
+        return
+    with engine.connect() as conn:
+        task_cols = {c[1] for c in conn.execute(text("PRAGMA table_info(tasks)")).fetchall()}
+        card_cols = {c[1] for c in conn.execute(text("PRAGMA table_info(project_cards)")).fetchall()}
+    if "rank" not in task_cols and not ({"rank", "event_id"} & card_cols):
+        return
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    shutil.copy2(db_path, f"{db_path}.bak-{stamp}")
+
+
+def _migrate_rank_deadline_to_tasklist(conn):
+    # Prioridade (rank) e prazo (event_id) moram só na TaskList agora. Card
+    # mostra o que vem da lista vinculada; Task não tem prioridade própria.
+    # Antes de tirar as colunas, leva o dado pra lista quando dá:
+    # - card.rank -> lista vinculada, se a lista ainda não tiver prioridade;
+    # - card.event_id -> lista vinculada, se a lista ainda não tiver prazo.
+    #   Caso contrário (ou card sem lista), o evento continua existindo como
+    #   evento comum, só sem dono.
+    task_cols = {c[1] for c in conn.execute(text("PRAGMA table_info(tasks)")).fetchall()}
+    if "rank" in task_cols:
+        conn.execute(text("ALTER TABLE tasks DROP COLUMN rank"))
+    card_cols = {c[1] for c in conn.execute(text("PRAGMA table_info(project_cards)")).fetchall()}
+    if "rank" in card_cols:
+        conn.execute(text(
+            "UPDATE task_lists SET rank = (SELECT c.rank FROM project_cards c "
+            "WHERE c.tasklist_id = task_lists.id) "
+            "WHERE rank IS NULL AND EXISTS (SELECT 1 FROM project_cards c "
+            "WHERE c.tasklist_id = task_lists.id AND c.rank IS NOT NULL)"
+        ))
+        conn.execute(text("ALTER TABLE project_cards DROP COLUMN rank"))
+    if "event_id" in card_cols:
+        conn.execute(text(
+            "UPDATE task_lists SET event_id = (SELECT c.event_id FROM project_cards c "
+            "WHERE c.tasklist_id = task_lists.id) "
+            "WHERE event_id IS NULL AND EXISTS (SELECT 1 FROM project_cards c "
+            "WHERE c.tasklist_id = task_lists.id AND c.event_id IS NOT NULL)"
+        ))
+        # event_id é FK: SQLite não deixa DROP COLUMN. Mesmo caminho de
+        # _migrate_tasks_drop_links: renomeia, create_all recria sem a
+        # coluna e _finish_cards_drop_event copia os dados de volta.
+        conn.execute(text("ALTER TABLE project_cards RENAME TO project_cards_old_event"))
+        indexes = conn.execute(text(
+            "SELECT name FROM sqlite_master WHERE type='index' "
+            "AND tbl_name='project_cards_old_event' AND sql IS NOT NULL"
+        )).fetchall()
+        for (idx_name,) in indexes:
+            conn.execute(text(f"DROP INDEX {idx_name}"))
+
+
+def _finish_cards_drop_event(conn):
+    tables = conn.execute(text(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='project_cards_old_event'"
+    )).fetchall()
+    if not tables:
+        return
+    cols = [f'"{c[1]}"' for c in conn.execute(text("PRAGMA table_info(project_cards)")).fetchall()]
+    col_list = ", ".join(cols)
+    conn.execute(text(
+        f"INSERT INTO project_cards ({col_list}) SELECT {col_list} FROM project_cards_old_event"
+    ))
+    conn.execute(text("DROP TABLE project_cards_old_event"))
 
 
 def _migrate_notes_settings_keys_to_pt(conn):
@@ -265,8 +338,6 @@ def _run_migrations():
                                 "rank INTEGER")
         _add_column_if_missing(conn, "projects", "event_id",
                                 "event_id INTEGER REFERENCES events(id)")
-        _add_column_if_missing(conn, "project_cards", "event_id",
-                                "event_id INTEGER REFERENCES events(id)")
         _add_column_if_missing(conn, "projects", "is_pinned",
                                 "is_pinned BOOLEAN")
         _add_column_if_missing(conn, "projects", "deleted_at",
@@ -280,12 +351,14 @@ def _run_migrations():
         for table in ("events", "task_lists", "projects", "project_cards"):
             _add_column_if_missing(conn, table, "note_folder_id",
                                    "note_folder_id INTEGER REFERENCES note_folders(id) ON DELETE SET NULL")
+        _migrate_rank_deadline_to_tasklist(conn)
     # Recria as tabelas dropadas/renomeadas acima com o schema atual do
     # model (create_all só cria tabelas que não existem, não mexe nas outras).
     Base.metadata.create_all(bind=engine)
     with engine.begin() as conn:
         _finish_events_drop_task_id(conn)
         _finish_tasks_drop_links(conn)
+        _finish_cards_drop_event(conn)
 
 
 def _seed_lixeira():
@@ -317,5 +390,6 @@ def init_db():
         # SQLite DDL é atômico por statement — tabelas já existem.
         # Re-executa para garantir que todos os índices foram criados.
         Base.metadata.create_all(bind=engine)
+    _backup_before_rank_deadline_move()
     _run_migrations()
     _seed_lixeira()

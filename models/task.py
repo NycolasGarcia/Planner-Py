@@ -17,7 +17,7 @@ class Task(Base):
     # Sem cor/ícone/descrição próprios — herda visual da TaskList (ver
     # routes/tasks.py) e não tem campo de observação de texto livre.
 
-    rank = Column(Integer, nullable=True)
+    # Sem prioridade própria: o rank (Eisenhower) é da TaskList.
 
     order = Column(Integer, nullable=False)
 

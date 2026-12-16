@@ -43,10 +43,8 @@ class TaskList(Base):
     event_id = Column(Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True)
 
     # Quadrante do Eisenhower (1 FAZER, 2 AGENDAR, 3 DELEGAR, 4 DELETAR — ver
-    # templates/ranks.html). Quando esta lista está linkada a um Card de
-    # projeto, é ESTE campo (não Card.rank) que decide a prioridade exibida
-    # no card — sem meio-termo, mesma regra de nome/cor/ícone/nota/prazo
-    # (ver models/project_card.py e routes/projects.py).
+    # templates/ranks.html). Único lugar onde prioridade existe: Task e Card
+    # não têm rank próprio; o card vinculado a esta lista mostra este.
     rank = Column(Integer, nullable=True)
 
     # Relacionamentos

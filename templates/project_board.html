@@ -38,9 +38,9 @@
         min-height: 2.5rem; /* alvo de drop mesmo com a coluna vazia */
     }
 
-    /* Faixa lateral do card = quadrante do Eisenhower (Card.rank — mesmo
-       campo que Task.rank, ver models/project_card.py e /ranks). PONTUAL:
-       card sem rank fica sem faixa nenhuma (transparent) — só ganha cor
+    /* Faixa lateral do card = quadrante do Eisenhower da lista vinculada
+       (prioridade mora só na TaskList, ver models/task_list.py). PONTUAL:
+       card sem lista/rank fica sem faixa nenhuma (transparent) — só ganha cor
        quando tem rank de verdade. Mapa de cor (mesmas cores de
        templates/ranks.html): 1 FAZER=danger, 2 AGENDAR=primary,
        3 DELEGAR=warning, 4 DELETAR=secondary. */
@@ -204,10 +204,7 @@
     #ptListMenu .dropdown-item { white-space: normal; }
     .pt-progress { height: .5rem; background: var(--bs-tertiary-bg); }
     .pt-progress > div { height: 100%; background: var(--pt-color, var(--app-accent)); transition: width .25s ease; }
-    .pt-task {
-        border-left: .25rem solid var(--pt-rank, transparent) !important;
-        background: var(--bs-body-bg);
-    }
+    .pt-task { background: var(--bs-body-bg); }
     .pt-task .pt-grip { cursor: grab; color: var(--bs-secondary-color); }
     .pt-task.sortable-ghost { opacity: .35; }
     .pt-task.done .pt-name { text-decoration: line-through; color: var(--bs-secondary-color); }
@@ -276,8 +273,8 @@
     <!-- Modal: edição de Card. Nome/cor/ícone/nota/prazo só são editáveis
          quando o card NÃO está linkado a uma tasklist — linkado, esses
          campos viram somente-leitura (valor ao vivo da tasklist), sem
-         meio-termo (ver models/project_card.py). Descrição e rank
-         (Eisenhower) são sempre do card. -->
+         meio-termo (ver models/project_card.py). Descrição é sempre do
+         card; prioridade e prazo só existem na lista vinculada. -->
     <div class="modal fade" id="cardEditModal" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
@@ -1044,10 +1041,8 @@
         renderTaskRows(tl.tasks || []);
     }
 
-    const PT_RANK = { 1: 'danger', 2: 'primary', 3: 'warning', 4: 'secondary' };
     function taskRowHtml(t) {
-        const rank = PT_RANK[t.rank] ? `--pt-rank: var(--bs-${PT_RANK[t.rank]});` : '';
-        return `<div class="pt-task border rounded p-2 mb-2 d-flex align-items-center gap-2${t.is_done ? ' done' : ''}" data-task-id="${t.id}" style="${rank}">
+        return `<div class="pt-task border rounded p-2 mb-2 d-flex align-items-center gap-2${t.is_done ? ' done' : ''}" data-task-id="${t.id}">
             ${t.is_done ? '' : '<i class="bi bi-grip-vertical pt-grip flex-shrink-0" aria-hidden="true"></i>'}
             <input type="checkbox" class="form-check-input flex-shrink-0" data-pt-toggle="${t.id}" ${t.is_done ? 'checked' : ''} aria-label="Concluir ${escHtml(t.name)}">
             <span class="flex-grow-1 text-truncate pt-name" title="${escHtml(t.name)}">${escHtml(t.name)}</span>
