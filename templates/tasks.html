@@ -6,10 +6,73 @@
 {% block head %}
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
 <style>
+    /* width sem !important (não .w-100): no arrasto o Sortable fixa a
+       largura do card na cópia flutuante; com .w-100 ela virava 100% da tela */
+    .tasklist-card { width: 100%; }
     /* Card de tasklist na sidebar — sensação de card de verdade, não de
        linha de pasta (Notas). Cor da faixa lateral vem inline (por lista). */
     .tasklist-card { transition: background-color .15s ease, box-shadow .15s ease; }
     .tasklist-card:hover { background-color: var(--bs-tertiary-bg); }
+
+    /* ── Prioridades (Eisenhower) ─────────────────────────────────────
+       Visão no painel da direita, aberta pelo botão "Prioridades" da
+       sidebar (mesmo papel da Visão de pasta em Notas). A prioridade mora
+       só na TaskList: arrastar uma lista pra um quadrante grava o rank. */
+    .tl-tabs { background: var(--bs-tertiary-bg); border-radius: var(--bs-border-radius-lg); padding: .2rem; gap: .2rem; flex-wrap: nowrap; }
+    .tl-tabs .nav-link { padding: .3rem .5rem; font-size: .875rem; white-space: nowrap; }
+    .tl-tabs .nav-link:not(.active) { color: var(--bs-body-color); }
+    .tl-chip { --chip: var(--app-accent); border: .08rem solid var(--chip); color: var(--chip); background: transparent;
+               font-size: .75rem; padding: .1rem .6rem; border-radius: 1rem; cursor: pointer; }
+    .btn-check:checked + .tl-chip { background: var(--chip); color: var(--chip-on, #fff); }
+    .btn-check:focus-visible + .tl-chip { outline: .15rem solid var(--chip); outline-offset: .1rem; }
+    .prio-dot { width: .55rem; height: .55rem; border-radius: 50%; flex-shrink: 0; display: inline-block; box-shadow: 0 0 0 .1rem var(--bs-body-bg); }
+    .prio-grid { display: grid; gap: .75rem; grid-template-columns: 1fr; min-height: 0; }
+    @media (min-width: 576px) { .prio-grid { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(12rem, 1fr); } }
+    .prio-q {
+        display: flex; flex-direction: column; min-height: 0; padding: .75rem; gap: .5rem;
+        border-radius: var(--bs-border-radius-lg); border: var(--bs-border-width) solid var(--q-bd);
+        background: var(--q-bg); box-shadow: var(--bs-box-shadow-sm);
+    }
+    .prio-q-head { display: flex; align-items: center; gap: .5rem; color: var(--q-fg); }
+    .prio-q-head h2 { font-size: 1rem; font-weight: 700; margin: 0; letter-spacing: .03em; }
+    .prio-q-head small { color: var(--bs-secondary-color); }
+    .prio-drop { flex: 1 1 auto; min-height: 3rem; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; border-radius: var(--bs-border-radius); }
+    .prio-drop:empty::after {
+        content: "Solte uma lista aqui"; margin: auto; font-size: .8rem; color: var(--bs-secondary-color);
+    }
+    .prio-tray { border: var(--bs-border-width) dashed var(--bs-border-color); border-radius: var(--bs-border-radius-lg); padding: .5rem .75rem; }
+    .prio-tray .prio-drop { flex-direction: row; flex-wrap: wrap; min-height: 2.5rem; max-height: 9rem; }
+    .prio-tray .prio-drop:empty::after { content: "Tudo priorizado. Arraste uma lista pra cá pra tirar a prioridade."; }
+    .prio-tray .prio-card { flex: 0 1 17rem; }
+    .prio-card {
+        display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; min-width: 0;
+        background: var(--bs-body-bg); border-radius: var(--bs-border-radius);
+        border-left: .25rem solid var(--c, var(--app-accent)); box-shadow: var(--bs-box-shadow-sm);
+        cursor: grab; text-align: left; color: inherit; border-top: 0; border-right: 0; border-bottom: 0;
+    }
+    .prio-card:hover { background: var(--bs-tertiary-bg); }
+    .prio-card.done { opacity: .55; }
+    .prio-card .prio-main { flex: 1 1 auto; min-width: 0; }
+    .prio-card .prio-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: .9rem; }
+    .prio-card .prio-sub { display: block; font-size: .72rem; color: var(--bs-secondary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prio-card.sortable-ghost { opacity: .35; }
+    /* lista arrastada da sidebar pra um quadrante vira mini-card ao soltar
+       (re-render); durante o arraste, o card grande fica compacto */
+    .prio-drop .tasklist-card { margin: 0 !important; padding: .4rem .6rem !important; }
+    /* Mobile: barra de alvos que aparece embaixo enquanto uma lista é
+       arrastada (lá a matriz ocupa a tela e esconderia a sidebar) */
+    .prio-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1080; display: grid;
+                 grid-template-columns: repeat(5, 1fr); gap: .4rem; padding: .6rem .6rem calc(.6rem + env(safe-area-inset-bottom));
+                 background: var(--bs-body-bg); border-top: var(--bs-border-width) solid var(--bs-border-color); box-shadow: 0 -.25rem 1rem rgba(0,0,0,.25); }
+    .prio-dock-t { position: relative; min-height: 4.5rem; border-radius: var(--bs-border-radius-lg); overflow: hidden;
+                   background: var(--q-bg); border: .12rem solid var(--q-bd); color: var(--q-fg); }
+    .prio-dock-t > .prio-dock-l { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+                                  gap: .2rem; font-size: .72rem; font-weight: 700; pointer-events: none; text-align: center; line-height: 1.1; }
+    .prio-dock-t > .prio-dock-l i { font-size: 1.2rem; }
+    /* a área de soltar cobre o alvo todo; o card que entra fica invisível */
+    .prio-dock-t > .prio-dock-drop { position: absolute; inset: 0; }
+    .prio-dock-drop > * { opacity: 0; height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden; }
+    .prio-dock-t:has(.prio-dock-drop > *) { border-style: dashed; filter: brightness(1.15); }
 </style>
 {% endblock %}
 
@@ -31,6 +94,17 @@
         </div>
 
         <hr>
+
+        <!-- Abas do painel da direita: a lista aberta (Atividades) ou a
+             matriz de Eisenhower (Prioridades) -->
+        <div class="tl-tabs nav nav-pills nav-fill mb-3" role="tablist" aria-label="Modo do painel">
+            <button class="nav-link active" type="button" role="tab" id="tabActivities" aria-selected="true">
+                <i class="bi bi-list-check"></i> Atividades
+            </button>
+            <button class="nav-link" type="button" role="tab" id="tabPriorities" aria-selected="false">
+                <i class="bi bi-grid-fill"></i> Prioridades
+            </button>
+        </div>
 
         <!-- Ações em massa (oculto por padrão, mesmo padrão de Notas) -->
         <div id="tlBulkActions" class="d-none flex-column gap-1 mb-3">
@@ -63,6 +137,8 @@
             <input type="text" class="form-control form-control-sm shadow-sm" placeholder="Buscar listas..." id="taskListSearch">
             {{ sort_dropdown('tl-sort-opt') }}
         </div>
+        <!-- Filtro rápido pela prioridade da lista (mesmos chips do dashboard) -->
+        <div class="d-flex flex-wrap gap-1 mb-3" id="tlRankFilters" role="radiogroup" aria-label="Filtrar por prioridade"></div>
 
         <div class="flex-grow-1 overflow-auto">
             <div id="pinnedTaskListsSection" class="d-none">
@@ -81,6 +157,9 @@
 
     </section>
 
+    <!-- Alvos de prioridade no mobile, visíveis só durante o arrasto -->
+    <div id="prioDock" class="prio-dock d-none" aria-hidden="true"></div>
+
     <!-- ÁREA DA LISTA: escondida por padrão no mobile (a sidebar aparece
          sozinha primeiro), sempre visível a partir de lg — mesmo padrão de
          noteEditorPane em Notas (showMobileList/showMobileDetail). -->
@@ -91,6 +170,25 @@
         <div id="taskListEmptyState" class="d-flex flex-column align-items-center justify-content-center flex-grow-1 text-muted">
             <i class="bi bi-list-check" style="font-size: 5rem;"></i>
             <p class="mt-3 mb-0">Selecione uma lista ou crie uma pra começar</p>
+        </div>
+
+        <!-- Prioridades (Eisenhower) -->
+        <div id="priorityView" class="d-none flex-column flex-grow-1 gap-3" style="min-height: 0;">
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button class="btn btn-sm btn-outline-secondary flex-shrink-0 d-lg-none" type="button"
+                        id="priorityBackBtn" title="Voltar pras listas" aria-label="Voltar pras listas">
+                    <i class="bi bi-arrow-left"></i>
+                </button>
+                <div>
+                    <div class="fw-bold fs-5">Prioridades</div>
+                    <div class="small text-muted">Arraste listas pros quadrantes. Clique numa lista pra abrir.</div>
+                </div>
+            </div>
+            <div class="prio-tray flex-shrink-0">
+                <div class="small text-muted mb-2"><i class="bi bi-inbox"></i> Sem prioridade <span id="prioTrayCount"></span></div>
+                <div class="prio-drop" id="prioTray" data-rank=""></div>
+            </div>
+            <div class="prio-grid flex-grow-1 overflow-auto" id="prioGrid"></div>
         </div>
 
         <!-- Lista selecionada -->
@@ -318,11 +416,12 @@
         // Ordem de baixo pra cima é sempre: cabeçalho (com o prazo já na
         // mesma linha do nome) -> projeto -> nota -> barra de progresso
         // por ÚLTIMO, sempre o componente mais embaixo do card.
-        return `<button type="button" class="btn ${selected ? 'bg-accent-subtle' : 'bg-body'} text-start w-100 mb-3 p-3 shadow-sm rounded-3 tasklist-item tasklist-card"
+        return `<button type="button" class="btn ${selected ? 'bg-accent-subtle' : 'bg-body'} text-start mb-3 p-3 shadow-sm rounded-3 tasklist-item tasklist-card"
                         style="border-left: 4px solid ${colorVar};" data-id="${tl.id}">
                     <div class="d-flex align-items-center gap-2">
                         <i class="${leadIconCls} flex-shrink-0 tl-lead-icon"${leadIconStyle}></i>
                         <span class="flex-grow-1 text-truncate fw-semibold">${escHtml(tl.name)}</span>
+                        ${PRIO[tl.rank] ? `<span class="prio-dot" style="background: var(--bs-${PRIO[tl.rank].c});" title="Prioridade: ${PRIO[tl.rank].l}"></span>` : ''}
                         ${dueDate}
                     </div>
                     ${tasklistMetaRowHtml('bi-kanban', tl.project_name)}
@@ -354,7 +453,8 @@
 
     function renderTaskListGroup(container, list) {
         const q = tlQuery.trim().toLowerCase();
-        const filtered = q ? list.filter(tl => tl.name.toLowerCase().includes(q)) : list;
+        const filtered = list.filter(tl => (!q || tl.name.toLowerCase().includes(q))
+            && (tlRankFilter === 'all' || tl.rank === tlRankFilter));
         const html = sortTaskLists(filtered).map(tasklistRowHtml).join('');
         container.innerHTML = html;
         container.querySelectorAll('.tasklist-item').forEach(btn => {
@@ -407,6 +507,18 @@
     // pra notas soltas. group compartilhado entre os 2 containers é o que
     // permite cruzar de um pro outro (containers sem group ficam isolados).
     async function onTaskListDragEnd(evt) {
+        // Soltou num quadrante de Prioridades: quem trata é o onAdd de lá
+        hidePrioDock();
+        if (evt.to.classList.contains('prio-drop') || evt.to.classList.contains('prio-dock-drop')) return;
+        // Voltou pra sidebar: se a matriz abriu sozinha no começo do arrasto,
+        // devolve o painel ao que estava (a lista aberta ou o vazio)
+        if (prioAutoOpened) {
+            prioAutoOpened = false;
+            if (prioAutoPrevList) openTaskList(prioAutoPrevList); else showActivities();
+        }
+        // Com busca/filtro a sidebar mostra só um subconjunto: dá pra
+        // arrastar pra matriz, mas não reordenar (sort desligado lá)
+        if (tlIsFiltered()) { applyTaskListFilter(); return; }
         const movedId = parseInt(evt.item.dataset.id, 10);
         const nowPinned = evt.to.id === 'pinnedTaskListsList';
         const tl = currentTaskLists.find(t => t.id === movedId);
@@ -426,17 +538,61 @@
         applyTaskListFilter();
     }
 
+    // Segurar e arrastar uma lista já abre a matriz (só no desktop: no
+    // mobile a matriz ocupa a tela toda e esconderia a própria sidebar)
+    let prioAutoOpened = false, prioAutoPrevList = null;
+    function onTaskListDragStart() {
+        prioAutoOpened = false;
+        if (!window.matchMedia('(min-width: 992px)').matches) { showPrioDock(); return; }
+        if (priorityOpen) return;
+        prioAutoPrevList = currentTaskList ? currentTaskList.id : null;
+        prioAutoOpened = true;
+        showPriorityView();
+    }
+    // Barra de alvos do mobile: montada uma vez (Sortable.destroy() no meio
+    // de um arrasto encerra o arrasto), só mostrada/escondida
+    function buildPrioDock() {
+        const dock = document.getElementById('prioDock');
+        if (dock.dataset.built) return;
+        dock.dataset.built = '1';
+        const targets = [1, 2, 3, 4].map(r => ({ r, l: PRIO[r].l, i: PRIO[r].i, c: PRIO[r].c }))
+            .concat([{ r: '', l: 'Sem prioridade', i: 'bi-inbox', c: 'secondary' }]);
+        dock.innerHTML = targets.map(t => `<div class="prio-dock-t" style="--q-bg: var(--bs-${t.c}-bg-subtle); --q-bd: var(--bs-${t.c}-border-subtle); --q-fg: var(--bs-${t.c}-text-emphasis);">
+                <div class="prio-dock-l"><i class="bi ${t.i}"></i>${t.l}</div>
+                <div class="prio-dock-drop" data-rank="${t.r}"></div>
+            </div>`).join('');
+        dock.querySelectorAll('.prio-dock-drop').forEach(el => new Sortable(el, {
+            group: { name: 'prio', pull: false, put: ['tasklists'] }, sort: false,
+            onAdd: (evt) => {
+                const id = parseInt(evt.item.dataset.id, 10), rank = el.dataset.rank ? Number(el.dataset.rank) : null;
+                setTimeout(() => { evt.item.remove(); setListRank(id, rank); }, 0);
+            },
+        }));
+    }
+    function showPrioDock() { buildPrioDock(); document.getElementById('prioDock').classList.remove('d-none'); }
+    function hidePrioDock() { document.getElementById('prioDock').classList.add('d-none'); }
+    const tlIsFiltered = () => tlQuery.trim().length > 0 || tlRankFilter !== 'all';
+
     function initTaskListSortables() {
         // Sem "handle": o card inteiro é a superfície de arrastar, não só
         // um ícone. SortableJS já distingue clique (abre a lista) de
         // arrastar (reordena) sozinho, então nenhum dos dois quebra o outro.
         // Não trava mais em "só se tlSortBy === manual" — arrastar SEMPRE
         // funciona, e é o próprio ato de arrastar que faz virar manual.
-        const disabled = tlQuery.trim().length > 0 || tlSelectMode;
+        const disabled = tlSelectMode;
+        const filtered = tlIsFiltered();
         if (pinnedSortable) pinnedSortable.destroy();
         if (otherSortable) otherSortable.destroy();
         const opts = {
-            animation: 150, disabled, group: 'tasklists',
+            animation: 150, disabled,
+            // mesmo modo de Notas (arrasto por ponteiro, não o drag nativo
+            // do HTML5): funciona no toque e entre containers diferentes
+            forceFallback: true, fallbackTolerance: 5, delay: 150, delayOnTouchOnly: true,
+            // pra um quadrante de Prioridades vai uma CÓPIA (a lista fica
+            // na sidebar; o quadrante grava o rank e re-renderiza)
+            sort: !filtered,
+            group: { name: 'tasklists', put: filtered ? false : ['tasklists'], pull: (to) => to.el.matches('.prio-drop, .prio-dock-drop') ? 'clone' : true },
+            onStart: onTaskListDragStart,
             onEnd: onTaskListDragEnd,
         };
         pinnedSortable = new Sortable(document.getElementById('pinnedTaskListsList'), opts);
@@ -493,6 +649,8 @@
         document.getElementById('otherTaskListsSection').classList.toggle('d-none', !othersHtml);
         renderTrashedTaskLists(trashed);
         initTaskListSortables();
+        renderRankFilters();
+        if (priorityOpen) renderPriorityView();
 
         // Sem busca ativa (senão os containers só têm o subconjunto
         // filtrado, reindexar aqui bagunçaria a ordem de quem está
@@ -502,6 +660,176 @@
         // vira a nova ordem persistida, não só o resultado de um drag.
         if (tlSortBy !== 'manual' && !tlQuery.trim() && tlSortIsUserChosen) persistTaskListOrder();
     }
+
+    // ---------- Prioridades (Eisenhower) ----------
+    // Mesmas cores/nomes de sempre (dashboard, board, modal de vínculo)
+    const PRIO = {
+        1: { l: 'Fazer',   c: 'danger',    i: 'bi-check-circle-fill',    s: 'Urgente e importante' },
+        2: { l: 'Agendar', c: 'primary',   i: 'bi-calendar-check-fill',  s: 'Importante, não urgente' },
+        3: { l: 'Delegar', c: 'warning',   i: 'bi-person-plus-fill',     s: 'Urgente, não importante' },
+        4: { l: 'Deletar', c: 'secondary', i: 'bi-trash-fill',           s: 'Nem urgente nem importante' },
+    };
+    let priorityOpen = false;
+    let tlRankFilter = 'all';         // chips Todos/Fazer/Agendar/Delegar
+    let lastListId = null;            // lista a reabrir ao voltar pra Atividades
+    const prioShowDone = new Set();   // quadrantes com "+N concluídas" aberto
+    let prioSortables = [];
+
+    const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const isDone = (tl) => (tl.task_count || 0) > 0 && tl.done_count === tl.task_count;
+    function dueStatus(tl) {
+        // lista sem tarefa não conta como pendente (mesma regra do dashboard)
+        if (!tl.deadline || isDone(tl) || !tl.task_count) return null;
+        const t = todayIso(), d = tl.deadline.date;
+        if (d < t) return { late: Math.round((new Date(t) - new Date(d)) / 86400000) };
+        if (d === t) return { today: true };
+        return null;
+    }
+    // atrasadas (mais antigas primeiro) -> por prazo -> sem prazo, na ordem da sidebar
+    function prioSort(a, b) {
+        const da = a.deadline ? a.deadline.date : '9999', db = b.deadline ? b.deadline.date : '9999';
+        return da.localeCompare(db) || (a.order ?? 0) - (b.order ?? 0);
+    }
+    function prioCounter(tl) {
+        const mode = SETTINGS['tarefas.contador'] || 'absoluto';
+        const n = tl.task_count || 0, d = tl.done_count || 0;
+        if (mode === 'nenhum' || !n) return '';
+        return mode === 'percentual' ? `${Math.round(100 * d / n)}%` : `${d}/${n}`;
+    }
+    function prioCardHtml(tl) {
+        const color = colorOrAccent(tl.color);
+        const cv = color === 'accent' ? 'var(--app-accent)' : `var(--bs-${color})`;
+        const st = dueStatus(tl);
+        const badge = st && st.late ? `<span class="badge text-bg-danger flex-shrink-0">Atrasada ${st.late}d</span>`
+            : st && st.today ? '<span class="badge text-bg-warning flex-shrink-0">Hoje</span>' : '';
+        const sub = [tl.project_name, prioCounter(tl)].filter(Boolean).join(' · ');
+        return `<button type="button" class="prio-card${isDone(tl) ? ' done' : ''}" data-id="${tl.id}" style="--c: ${cv};">
+                    <i class="${escHtml(tl.icon || 'bi-list-check')} flex-shrink-0" style="color: ${cv};"></i>
+                    <span class="prio-main"><span class="prio-name">${escHtml(tl.name)}</span>${sub ? `<span class="prio-sub">${escHtml(sub)}</span>` : ''}</span>
+                    ${badge}
+                </button>`;
+    }
+    function renderRankFilters() {
+        const alive = currentTaskLists.filter(tl => !tl.deleted_at);
+        const chips = [{ k: 'all', l: 'Todos', c: 'var(--app-accent)', on: 'var(--app-accent-contrast)' },
+            ...[1, 2, 3].map(r => ({ k: r, l: PRIO[r].l, c: `var(--bs-${PRIO[r].c})`, on: `var(--on-${PRIO[r].c})` }))];
+        const el = document.getElementById('tlRankFilters');
+        el.innerHTML = chips.map(f => {
+            const n = f.k === 'all' ? alive.length : alive.filter(tl => tl.rank === f.k).length;
+            return `<input type="radio" class="btn-check" name="tlRankFilter" id="tlRF${f.k}" value="${f.k}" ${tlRankFilter === f.k ? 'checked' : ''}>
+                <label class="tl-chip" for="tlRF${f.k}" style="--chip: ${f.c}; --chip-on: ${f.on};">${f.l} ${n}</label>`;
+        }).join('');
+        el.querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
+            tlRankFilter = i.value === 'all' ? 'all' : Number(i.value);
+            applyTaskListFilter();
+        }));
+    }
+    // Os quadrantes e os Sortables deles nascem UMA vez; cada render só
+    // troca o conteúdo. Sortable.destroy() encerra o arrasto global em
+    // andamento, então recriar instâncias quando a matriz abre no meio de
+    // um arrasto da sidebar deixaria o card preso/duplicado.
+    function buildPriorityView() {
+        if (prioSortables.length) return;
+        document.getElementById('prioGrid').innerHTML = [1, 2, 3, 4].map(r => {
+            const p = PRIO[r];
+            return `<section class="prio-q" style="--q-bg: var(--bs-${p.c}-bg-subtle); --q-bd: var(--bs-${p.c}-border-subtle); --q-fg: var(--bs-${p.c}-text-emphasis);" aria-label="${p.l}">
+                <div class="prio-q-head">
+                    <i class="bi ${p.i}"></i><h2>${p.l.toUpperCase()}</h2><small class="d-none d-xl-inline">${p.s}</small>
+                    <span class="badge rounded-pill text-bg-${p.c} ms-auto" data-prio-count="${r}"></span>
+                </div>
+                <div class="prio-drop" data-rank="${r}"></div>
+                <button type="button" class="btn btn-sm btn-link text-muted p-0 align-self-start d-none" data-prio-done="${r}"></button>
+            </section>`;
+        }).join('');
+        prioSortables = [...document.querySelectorAll('#priorityView .prio-drop')].map(el => new Sortable(el, {
+            group: { name: 'prio', pull: true, put: ['tasklists', 'prio'] },
+            sort: false, animation: 150, forceFallback: true, fallbackTolerance: 5, delay: 150, delayOnTouchOnly: true,
+            // fora do onAdd: deixa o Sortable terminar o drop antes do re-render
+            onAdd: (evt) => {
+                const id = parseInt(evt.item.dataset.id, 10), rank = el.dataset.rank ? Number(el.dataset.rank) : null;
+                setTimeout(() => setListRank(id, rank), 0);
+            },
+        }));
+        const view = document.getElementById('priorityView');
+        view.addEventListener('click', (e) => {
+            const card = e.target.closest('.prio-card');
+            if (card) { openTaskList(parseInt(card.dataset.id, 10)); return; }
+            const more = e.target.closest('[data-prio-done]');
+            if (more) {
+                const r = Number(more.dataset.prioDone);
+                prioShowDone.has(r) ? prioShowDone.delete(r) : prioShowDone.add(r);
+                renderPriorityView();
+            }
+        });
+    }
+    function renderPriorityView() {
+        buildPriorityView();
+        const alive = currentTaskLists.filter(tl => !tl.deleted_at);
+        const tray = alive.filter(tl => !tl.rank && !isDone(tl)).sort(prioSort);
+        document.getElementById('prioTray').innerHTML = tray.map(prioCardHtml).join('');
+        document.getElementById('prioTrayCount').textContent = tray.length ? `(${tray.length})` : '';
+        [1, 2, 3, 4].forEach(r => {
+            const inQ = alive.filter(tl => tl.rank === r);
+            const open = inQ.filter(tl => !isDone(tl)).sort(prioSort);
+            const done = inQ.filter(isDone).sort(prioSort);
+            const showDone = prioShowDone.has(r);
+            document.querySelector(`#prioGrid .prio-drop[data-rank="${r}"]`).innerHTML =
+                open.map(prioCardHtml).join('') + (showDone ? done.map(prioCardHtml).join('') : '');
+            document.querySelector(`[data-prio-count="${r}"]`).textContent = open.length;
+            const more = document.querySelector(`[data-prio-done="${r}"]`);
+            more.classList.toggle('d-none', !done.length);
+            more.textContent = showDone ? 'Esconder concluídas' : `+${done.length} concluída${done.length === 1 ? '' : 's'}`;
+        });
+    }
+    async function setListRank(id, rank) {
+        const tl = currentTaskLists.find(t => t.id === id);
+        if (tl) tl.rank = rank;
+        if (currentTaskList && currentTaskList.id === id) currentTaskList.rank = rank;
+        applyTaskListFilter();   // re-render da sidebar (pontinho) e da matriz
+        await fetch(`/api/tasklists/${id}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rank }),
+        });
+    }
+    function setPriorityButton(on) {
+        [['tabPriorities', on], ['tabActivities', !on]].forEach(([id, act]) => {
+            const b = document.getElementById(id);
+            b.classList.toggle('active', act);
+            b.setAttribute('aria-selected', act);
+        });
+    }
+    function showPriorityView() {
+        priorityOpen = true;
+        currentTaskList = null;
+        emptyStateEl.classList.add('d-none');
+        detailEl.classList.add('d-none');
+        detailEl.classList.remove('d-flex');
+        const v = document.getElementById('priorityView');
+        v.classList.remove('d-none'); v.classList.add('d-flex');
+        setPriorityButton(true);
+        renderPriorityView();
+        showMobileDetail();
+        history.replaceState(null, '', '/tasks?view=prioridades');
+    }
+    function hidePriorityView() {
+        if (!priorityOpen) return;
+        priorityOpen = false;
+        const v = document.getElementById('priorityView');
+        v.classList.add('d-none'); v.classList.remove('d-flex');
+        setPriorityButton(false);
+        history.replaceState(null, '', '/tasks');
+    }
+    // Aba Atividades: volta pra última lista aberta (no desktop) ou o vazio
+    function showActivities() {
+        hidePriorityView();
+        const desktop = window.matchMedia('(min-width: 992px)').matches;
+        const tl = desktop && lastListId && currentTaskLists.find(t => t.id === lastListId && !t.deleted_at);
+        if (tl) { openTaskList(tl.id); return; }
+        emptyStateEl.classList.remove('d-none');
+        showMobileLists();
+    }
+    document.getElementById('tabPriorities').addEventListener('click', () => { if (!priorityOpen) showPriorityView(); });
+    document.getElementById('tabActivities').addEventListener('click', () => { if (priorityOpen) showActivities(); });
+    document.getElementById('priorityBackBtn').addEventListener('click', () => { hidePriorityView(); emptyStateEl.classList.remove('d-none'); showMobileLists(); });
 
     async function loadTaskLists() {
         currentTaskLists = await fetch('/api/tasklists').then(r => r.json());
@@ -598,6 +926,8 @@
 
     // ---------- Lista selecionada ----------
     async function openTaskList(id) {
+        hidePriorityView();
+        lastListId = id;
         currentTaskList = await fetch(`/api/tasklists/${id}`).then(r => r.json());
         emptyStateEl.classList.add('d-none');
         detailEl.classList.remove('d-none');
@@ -914,6 +1244,8 @@
             window.__tasksPage.openTaskById(parseInt(openTask, 10), parseInt(listParam, 10));
         } else if (openList) {
             openTaskList(parseInt(openList, 10));
+        } else if (params.get('view') === 'prioridades') {
+            showPriorityView();
         }
     });
 })();

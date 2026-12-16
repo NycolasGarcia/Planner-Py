@@ -317,11 +317,36 @@ def _migrate_sort_settings(conn):
     remap = {
         'notas.default_sort': {'order-asc': 'manual-asc', 'order-desc': 'created-desc', 'color': 'manual-asc'},
         'tarefas.ordenacao_padrao': {'color-asc': 'manual-asc'},
+        # a aba Rank (/ranks) virou a aba Prioridades dentro de Tasks
+        'customizacao.tela_inicial': {'ranks': 'tasks'},
     }
     for key, values in remap.items():
         for old, new in values.items():
             conn.execute(text("UPDATE settings SET value = :new WHERE key = :key AND value = :old"),
                          {'new': new, 'key': key, 'old': old})
+
+
+def _migrate_focus_durations_to_minutes(conn):
+    # Durações do Foco eram <input type="time"> (HH:MM) e viraram minutos.
+    # HH:MM válido vira minutos; vazio/lixo sai (o default de Settings vale).
+    for key in ('foco.tempo_trabalho', 'foco.descanso_curto', 'foco.descanso_longo'):
+        row = conn.execute(text("SELECT value FROM settings WHERE key = :k"), {'k': key}).fetchone()
+        if not row:
+            continue
+        value = (row[0] or '').strip()
+        if value.isdigit() and int(value) > 0:
+            continue
+        parts = value.split(':')
+        if len(parts) == 2 and all(p.isdigit() for p in parts) and int(parts[0]) * 60 + int(parts[1]) > 0:
+            conn.execute(text("UPDATE settings SET value = :v WHERE key = :k"),
+                         {'v': str(int(parts[0]) * 60 + int(parts[1])), 'k': key})
+        else:
+            conn.execute(text("DELETE FROM settings WHERE key = :k"), {'k': key})
+    # repetições (ciclo fixo em 2 trabalhos, routes/focus.py) e volume (o som
+    # é o do sistema) saíram de Settings
+    conn.execute(text("DELETE FROM settings WHERE key IN ('foco.repeticoes', 'foco.volume')"))
+    # a seção Ranking de Settings saiu junto com a aba /ranks
+    conn.execute(text("DELETE FROM settings WHERE key = 'rank.ocultar_descartadas'"))
 
 
 def _run_migrations():
@@ -360,6 +385,7 @@ def _run_migrations():
         _migrate_tasks_drop_links(conn)
         _migrate_notes_settings_keys_to_pt(conn)
         _migrate_sort_settings(conn)
+        _migrate_focus_durations_to_minutes(conn)
         # Slot de nota aceita pasta também (ver routes/links.py). ON DELETE
         # SET NULL declarado no próprio ADD COLUMN: apagar a pasta desvincula.
         for table in ("events", "task_lists", "projects", "project_cards"):
@@ -397,6 +423,18 @@ def _seed_lixeira():
         )
 
 
+def _seed_focus_timers():
+    # Idempotente: as 3 linhas fixas do Pomodoro (models/focus_timer.py).
+    # Sem nenhuma ativa (banco novo), 'trabalho' começa ativa e pronta.
+    with engine.begin() as conn:
+        have = {r[0] for r in conn.execute(text("SELECT tipo FROM focus_timers"))}
+        for tipo in ('trabalho', 'curto', 'longo'):
+            if tipo not in have:
+                conn.execute(text("INSERT INTO focus_timers (tipo, ativo, ciclos) VALUES (:t, 0, 0)"), {'t': tipo})
+        if not conn.execute(text("SELECT 1 FROM focus_timers WHERE ativo = 1")).fetchone():
+            conn.execute(text("UPDATE focus_timers SET ativo = 1 WHERE tipo = 'trabalho'"))
+
+
 def init_db():
     try:
         Base.metadata.create_all(bind=engine)
@@ -407,3 +445,4 @@ def init_db():
     _backup_before_rank_deadline_move()
     _run_migrations()
     _seed_lixeira()
+    _seed_focus_timers()

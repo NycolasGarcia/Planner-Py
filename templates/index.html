@@ -247,7 +247,7 @@
     }
     const empty = (txt, href, cta) => `<div class="dash-empty">${txt}${href ? `<br><a href="${href}">${cta}</a>` : ''}</div>`;
 
-    // Eisenhower (mesmas cores de templates/ranks.html)
+    // Eisenhower (mesmas cores da aba Prioridades em templates/tasks.html)
     const RANKS = { 1: { l: 'Fazer', c: 'danger' }, 2: { l: 'Agendar', c: 'primary' }, 3: { l: 'Delegar', c: 'warning' }, 4: { l: 'Deletar', c: 'secondary' } };
     const rankBadge = (r) => RANKS[r] ? `<span class="badge text-bg-${RANKS[r].c} flex-shrink-0">${RANKS[r].l}</span>` : '';
     const KIND_ICON = { tasklist: 'bi-check2-square', project: 'bi-kanban' };

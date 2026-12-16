@@ -1,0 +1,51 @@
+{# Widget do Pomodoro: anel no ícone do Foco (barra lateral; no mobile, ao
+   lado do ☰) + quadrado que desliza com fase atual, próxima e mm:ss.
+   Estado vem de routes/focus.py (window.__focus, embutido no render) e é
+   contado no cliente por static/js/focus_widget.js — sem fetch por página. #}
+<style>
+    .focus-anchor { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+    .focus-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+    .focus-ring { position: absolute; width: 2.1rem; height: 2.1rem; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); pointer-events: none; display: none; }
+    .focus-ring circle { fill: none; stroke-width: 3; }
+    .focus-ring .fr-bg { stroke: currentColor; opacity: .2; }
+    .focus-ring .fr-fg { stroke: var(--focus-c, currentColor); stroke-linecap: round; transition: stroke-dashoffset .9s linear; }
+    .focus-min { display: none; font-size: .62rem; font-weight: 700; margin-top: .45rem; font-variant-numeric: tabular-nums; }
+    .focus-anchor.is-on .focus-ring, .focus-anchor.is-on .focus-min { display: block; }
+    .focus-anchor.is-paused .focus-ring, .focus-anchor.is-paused .focus-min { opacity: .55; }
+    .focus-anchor.is-done .focus-ring { animation: focus-pulse 1.4s ease-in-out infinite; }
+    @keyframes focus-pulse { 50% { opacity: .35; } }
+    /* link ativo (fundo na Cor Principal): o anel usa a cor do texto dele */
+    .nav-link.active .focus-ring .fr-fg { stroke: currentColor; }
+    /* no header do mobile o anel só aparece com timer ligado */
+    .focus-mini { display: none; color: var(--bs-body-color); text-decoration: none; padding: 0 .35rem; }
+    .focus-mini.is-on { display: inline-flex; flex-direction: row; gap: .35rem; }
+    .focus-mini .focus-ring { position: static; transform: rotate(-90deg); width: 1.6rem; height: 1.6rem; }
+    .focus-mini .focus-min { margin-top: 0; font-size: .75rem; }
+
+    .focus-peek {
+        position: fixed; z-index: 1085; min-width: 12rem; max-width: 80vw;
+        background: var(--bs-body-bg); color: var(--bs-body-color);
+        border: var(--bs-border-width) solid var(--bs-border-color); border-left: .3rem solid var(--focus-c, var(--app-accent));
+        border-radius: var(--bs-border-radius-lg); box-shadow: var(--bs-box-shadow); padding: .75rem 1rem;
+        opacity: 0; transform: translateX(-1.5rem); pointer-events: none;
+        transition: opacity .18s ease, transform .22s ease;
+    }
+    .focus-peek.show { opacity: 1; transform: none; pointer-events: auto; }
+    .focus-peek.from-top { transform: translateY(-1rem); }
+    .focus-peek.from-top.show { transform: none; }
+    .focus-peek .fp-phase { display: flex; align-items: center; gap: .4rem; font-weight: 700; color: var(--focus-c, var(--app-accent)); }
+    .focus-peek .fp-time { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; margin: .2rem 0; }
+    .focus-peek .fp-next { font-size: .8rem; color: var(--bs-secondary-color); }
+</style>
+
+<div class="focus-peek" id="focusPeek" role="status" aria-live="polite">
+    <div class="fp-phase"><i class="bi" id="fpIcon"></i><span id="fpPhase"></span></div>
+    <div class="fp-time" id="fpTime"></div>
+    <div class="fp-next" id="fpStatus"></div>
+    <div class="fp-next">Próxima: <span id="fpNext"></span></div>
+</div>
+
+{% if focus_state is defined %}
+<script>window.__focus = {{ focus_state|tojson }};</script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/focus_widget.js') }}"></script>

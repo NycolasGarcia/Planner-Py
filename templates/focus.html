@@ -1,71 +1,114 @@
 {% extends "common/base.html" %}
 
-{% block title %}Página Inicial - Planner App{% endblock %}
+{% block title %}Foco - Planner App{% endblock %}
+
+{% block head %}
+<style>
+    .focus-big { position: relative; width: clamp(14rem, 60vw, 17.5rem); aspect-ratio: 1; }
+    .focus-big svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .focus-big circle { fill: none; stroke-width: 8; }
+    .focus-big .fb-bg { stroke: var(--bs-border-color); }
+    .focus-big .fb-fg { stroke: var(--focus-c, var(--app-accent)); stroke-linecap: round; transition: stroke-dashoffset .9s linear, stroke .3s; }
+    .focus-big.is-done .fb-fg { animation: focus-pulse 1.4s ease-in-out infinite; }
+    .focus-ctrl { width: 3.75rem; height: 3.75rem; }
+    /* sequência do ciclo: cinza por padrão, a fase atual ganha a cor dela,
+       as já feitas ficam com a cor apagada */
+    .focus-step { color: var(--bs-secondary-color); opacity: .45; font-size: 1.1rem; transition: color .3s, opacity .3s; }
+    .focus-step.done { color: var(--focus-step-c); opacity: .45; }
+    .focus-step.now { color: var(--focus-step-c); opacity: 1; }
+</style>
+{% endblock %}
 
 {% block content %}
-<main class="container text-center py-5">
+<div class="container text-center py-5">
     <h1 class="display-6 fw-semibold mb-4" style="font-size: 1.5rem;">Metodologia Pomodoro</h1>
+
     <!-- Timer -->
-    <div class="position-relative mx-auto my-4" style="width: 280px; height: 280px;">
-        
-        <svg class="w-100 h-100" viewBox="0 0 280 280">
-            <!-- Fundo -->
-            <circle cx="140" cy="140" r="130"
-                    fill="none"
-                    stroke="#e9ecef"
-                    stroke-width="8"/>
-
-            <!-- Progresso -->
-            <circle cx="140" cy="140" r="130"
-                    fill="none"
-                    style="stroke: var(--app-accent);"
-                    stroke-width="8"
-                    stroke-linecap="round"
-                    stroke-dasharray="817"
-                    stroke-dashoffset="0"
-                    transform="rotate(-90 140 140)"/>
+    <div class="focus-big mx-auto my-4" id="focusBig">
+        <svg viewBox="0 0 280 280" aria-hidden="true">
+            <circle class="fb-bg" cx="140" cy="140" r="130"/>
+            <circle class="fb-fg" id="focusBigFg" cx="140" cy="140" r="130"/>
         </svg>
-
-        <!-- Texto -->
         <div class="position-absolute top-50 start-50 translate-middle">
-            <span id="timerDisplay" class="display-4 fw-bold">25:00</span>
+            <span id="timerDisplay" class="display-4 fw-bold"></span>
         </div>
     </div>
 
     <!-- Controles -->
     <div class="d-flex justify-content-center gap-3 mb-4">
-        <button id="restartBtn" class="btn btn-outline-secondary rounded-circle" style="width:60px;height:60px;">
+        <button id="restartBtn" class="btn btn-outline-secondary rounded-circle focus-ctrl" title="Reiniciar" aria-label="Reiniciar">
             <i class="bi bi-arrow-clockwise fs-4"></i>
         </button>
-
-        <button id="playBtn" class="btn btn-accent rounded-circle" style="width:60px;height:60px;">
+        <button id="playBtn" class="btn btn-accent rounded-circle focus-ctrl" aria-label="Começar">
             <i class="bi bi-play-fill fs-4"></i>
         </button>
-
-        <button id="nextBtn" class="btn btn-outline-secondary rounded-circle" style="width:60px;height:60px;">
+        <button id="nextBtn" class="btn btn-outline-secondary rounded-circle focus-ctrl" title="Próxima fase" aria-label="Próxima fase">
             <i class="bi bi-arrow-right fs-4"></i>
         </button>
     </div>
 
-    <!-- Tags -->
-    <div class="d-flex flex-wrap justify-content-center gap-2">
-        <span class="badge rounded-pill bg-transparent text-body">
-            <i class="bi bi-laptop me-1"></i>
-        </span>
-        <span class="badge rounded-pill bg-transparent text-body">
-            <i class="bi bi-cup-hot me-1"></i>
-        </span>
-        <span class="badge rounded-pill bg-transparent text-body">
-            <i class="bi bi-laptop me-1"></i>
-        </span>
-        <span class="badge rounded-pill bg-transparent text-body">
-            <i class="bi bi-book-half me-1"></i>
-        </span>
-        </div>
-
-</main>
+    <!-- Ciclo: trabalho, descanso curto, ..., trabalho, descanso longo -->
+    <div class="d-flex flex-wrap justify-content-center gap-3" id="focusSteps" aria-label="Ciclo"></div>
+</div>
 {% endblock %}
 
 {% block scripts %}
-<!-- Scripts aqui -->
+<script>
+(() => {
+    const ICON = { trabalho: 'bi-laptop', curto: 'bi-cup-hot', longo: 'bi-book-half' };
+    const COR = { trabalho: 'var(--app-accent)', curto: 'var(--bs-success)', longo: 'var(--bs-info)' };
+    const CIRC = 2 * Math.PI * 130;
+    const el = (id) => document.getElementById(id);
+    el('focusBigFg').style.strokeDasharray = CIRC;
+
+    // N trabalhos até o descanso longo -> trabalho, curto, ..., trabalho, longo
+    function sequencia(n) {
+        const seq = [];
+        for (let i = 0; i < n; i++) seq.push('trabalho', i < n - 1 ? 'curto' : 'longo');
+        return seq;
+    }
+    function passoAtual(s) {
+        // ciclos = trabalhos já concluídos no ciclo (sobe ao sair do trabalho)
+        if (s.fase === 'trabalho') return 2 * s.ciclos;
+        if (s.fase === 'longo') return 2 * s.repeticoes - 1;
+        return 2 * s.ciclos - 1;
+    }
+
+    let ultimo = '';
+    function render(s) {
+        if (!s) return;
+        el('focusBig').style.setProperty('--focus-c', s.cor);
+        el('focusBig').classList.toggle('is-done', s.status === 'terminado');
+        el('focusBigFg').style.strokeDashoffset = CIRC * (1 - s.progresso);
+        el('timerDisplay').textContent = s.mmss;
+        document.title = s.status === 'rodando' ? `${s.mmss} · ${s.rotulo}` : 'Foco - Planner App';
+
+        const chave = [s.fase, s.status, s.ciclos, s.repeticoes].join('|');
+        if (chave === ultimo) return;
+        ultimo = chave;
+        const rodando = s.status === 'rodando';
+        el('playBtn').querySelector('i').className = `bi ${rodando ? 'bi-pause-fill' : 'bi-play-fill'} fs-4`;
+        el('playBtn').setAttribute('aria-label', rodando ? 'Pausar' : 'Começar');
+        el('playBtn').title = el('playBtn').getAttribute('aria-label');
+        el('restartBtn').title = s.status === 'pronto' ? 'Recomeçar o ciclo' : 'Reiniciar esta fase';
+        const atual = passoAtual(s);
+        el('focusSteps').innerHTML = sequencia(s.repeticoes).map((f, i) =>
+            `<i class="bi ${ICON[f]} focus-step${i === atual ? ' now' : i < atual ? ' done' : ''}" style="--focus-step-c: ${COR[f]};"
+                title="${s.fases[f].rotulo}"></i>`).join('');
+    }
+
+    FocusClock.on(render);
+
+    // play/pause; com a fase terminada, o play começa a próxima
+    el('playBtn').addEventListener('click', () => FocusClock.acao(FocusClock.get().status === 'rodando' ? 'pausar' : 'iniciar'));
+    // reiniciar: volta a fase ao início; se ela já está no início, recomeça o ciclo
+    el('restartBtn').addEventListener('click', () => FocusClock.acao(FocusClock.get().status === 'pronto' ? 'zerar' : 'reiniciar'));
+    el('nextBtn').addEventListener('click', () => FocusClock.acao('pular'));
+    document.addEventListener('keydown', (e) => {
+        if (e.code !== 'Space' || e.target.closest('input, textarea, [contenteditable], button')) return;
+        e.preventDefault();
+        el('playBtn').click();
+    });
+})();
+</script>
 {% endblock %}

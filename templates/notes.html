@@ -14,6 +14,9 @@
 <script src="{{ url_for('static', filename='js/note_toolbar.js') }}"></script>
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
 <style>
+    /* width sem !important (não .w-100): no arrasto o Sortable fixa a
+       largura do card na cópia flutuante; com .w-100 ela virava 100% da tela */
+    .note-card { width: 100%; }
     /* ── Visão de pasta: grade de QUADRADOS ──────────────────────────
        aspect-ratio sozinho perde pro conteúdo (item de grid cresce pra
        caber o texto): min-height 0 + overflow hidden mantém o quadrado. */
@@ -625,7 +628,7 @@
         const icon     = note.icon || 'bi-file-text';
         const selected = selectedIds.has(note.id);
         const leftIcon = selectMode ? (selected ? 'bi-check-circle-fill' : 'bi-circle') : escHtml(icon);
-        return `<button class="note-card btn btn-outline-${color} w-100 text-start mb-1 py-1 px-2 d-flex align-items-center gap-2 overflow-hidden${selected ? ' active' : ''}"
+        return `<button class="note-card btn btn-outline-${color} text-start mb-1 py-1 px-2 d-flex align-items-center gap-2 overflow-hidden${selected ? ' active' : ''}"
                         data-id="${note.id}">
                     <i class="${leftIcon} flex-shrink-0"></i>
                     <span class="text-truncate small fw-semibold">${escHtml(note.title)}</span>

@@ -10,3 +10,4 @@ from .task_list import TaskList
 from .note import Note
 from .note_folder import NoteFolder
 from .settings import Setting
+from .focus_timer import FocusTimer

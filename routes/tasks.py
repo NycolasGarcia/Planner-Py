@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, redirect
 from sqlalchemy import select, func
 
 from db.database import SessionLocal
@@ -20,6 +20,12 @@ tasks_bp = Blueprint('tasks', __name__)
 @tasks_bp.route('/tasks')
 def tasks():
     return render_template('tasks.html', active_page='tasks')
+
+
+# A antiga aba Eisenhower virou a aba Prioridades dentro de Tasks
+@tasks_bp.route('/ranks')
+def ranks_redirect():
+    return redirect('/tasks?view=prioridades')
 
 
 def _parse_date(s):

@@ -43,7 +43,7 @@ class TaskList(Base):
     event_id = Column(Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True)
 
     # Quadrante do Eisenhower (1 FAZER, 2 AGENDAR, 3 DELEGAR, 4 DELETAR — ver
-    # templates/ranks.html). Único lugar onde prioridade existe: Task e Card
+    # aba Prioridades em templates/tasks.html). Único lugar onde prioridade existe: Task e Card
     # não têm rank próprio; o card vinculado a esta lista mostra este.
     rank = Column(Integer, nullable=True)
 

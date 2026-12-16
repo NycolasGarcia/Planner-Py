@@ -101,7 +101,6 @@
                 ("eventos", "Eventos", "bi-calendar-event"),
                 ("tarefas", "Tarefas", "bi-check2-square"),
                 ("projetos", "Projetos", "bi-kanban"),
-                ("rank", "Ranking", "bi-grid"),
                 ("foco", "Foco", "bi-clock-history"),
                 ("grafos", "Grafos", "bi-diagram-3"),
                 ("info", "Info", "bi-info-circle")
@@ -148,7 +147,6 @@
                         <option value="projects">Projetos</option>
                         <option value="notes">Notas</option>
                         <option value="focus">Foco</option>
-                        <option value="ranks">Rank</option>
                     </select>
                 </div>
 
@@ -541,22 +539,26 @@
 
                 <div class="col-md-6">
                     <label class="form-label">Tempo de trabalho</label>
-                    <input type="time" class="form-control" data-setting="foco.tempo_trabalho">
+                    <div class="input-group">
+                        <input type="number" class="form-control" min="1" max="240" step="1" inputmode="numeric" data-setting="foco.tempo_trabalho">
+                        <span class="input-group-text">min</span>
+                    </div>
                 </div>
 
                 <div class="col-md-6">
                     <label class="form-label">Descanso curto</label>
-                    <input type="time" class="form-control" data-setting="foco.descanso_curto">
+                    <div class="input-group">
+                        <input type="number" class="form-control" min="1" max="240" step="1" inputmode="numeric" data-setting="foco.descanso_curto">
+                        <span class="input-group-text">min</span>
+                    </div>
                 </div>
 
                 <div class="col-md-6">
                     <label class="form-label">Descanso longo</label>
-                    <input type="time" class="form-control" data-setting="foco.descanso_longo">
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Repetições</label>
-                    <input type="number" class="form-control" data-setting="foco.repeticoes">
+                    <div class="input-group">
+                        <input type="number" class="form-control" min="1" max="240" step="1" inputmode="numeric" data-setting="foco.descanso_longo">
+                        <span class="input-group-text">min</span>
+                    </div>
                 </div>
 
                 {% for key, label in [
@@ -570,22 +572,6 @@
                 </div>
                 {% endfor %}
 
-                <div class="col-md-6">
-                    <label class="form-label">Volume</label>
-                    <input type="range" class="form-range" data-setting="foco.volume">
-                </div>
-
-            </div>
-        </div>
-
-        <!-- RANK -->
-        <div class="settings-section d-none" data-section="rank">
-            <h2 class="d-flex align-items-center gap-2"><i class="bi bi-grid"></i> Ranking</h2>
-            <hr>
-
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="fw-semibold">Ocultar descartadas</span>
-                <input type="checkbox" class="form-check-input" data-setting="rank.ocultar_descartadas">
             </div>
         </div>
 
@@ -655,6 +641,8 @@
                 s.classList.toggle('d-none', s.dataset.section !== id));
         });
     });
+    // deep-link: /settings#foco abre direto na seção (ex: botão de /focus)
+    if (location.hash) document.querySelector(`.settings-tab[data-section="${CSS.escape(location.hash.slice(1))}"]`)?.click();
 
     // ── Collect / apply ──────────────────────────────────────────────────
     function collectSettings() {
@@ -690,6 +678,7 @@
         applySettings(updated);
         window.__settings = updated;
         window.__applyTheme?.(updated);
+        window.FocusClock?.refresh();   // duração/widget do Foco valem na hora
         if (el) flashConfirm(el);
     }
     document.querySelectorAll('[data-setting]').forEach(el => {

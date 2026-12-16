@@ -47,6 +47,12 @@ DEFAULT_SETTINGS = {
     'projetos.colunas_iniciais':      '3',
     'projetos.lixeira_visibilidade':  'if-has-items',
     'projetos.lixeira_retencao_dias': '7',
+    'foco.tempo_trabalho':        '25',   # minutos
+    'foco.descanso_curto':        '5',
+    'foco.descanso_longo':        '15',
+    'foco.widget_tempo':          'true',
+    'foco.alarmes':               'true',   # som junto da notificação
+    'foco.notificacoes':          'true',
 }
 
 

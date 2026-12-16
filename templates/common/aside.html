@@ -38,17 +38,12 @@
 
                 <hr class="bg-secondary opacity-25 my-2">
 
-                <!-- Ranks (Eisenhower) -->
+                <!-- Focus (Pomodoro): o próprio ícone vira o widget (anel +
+                     minutos) com o timer ligado — ver common/focus_widget.html -->
                 <li class="nav-item my-2">
-                    <a href="/ranks" class="nav-link nav-icon {% if active_page == 'ranks' %}active{% endif %}">
-                        <i class="bi bi-grid"></i>
-                    </a>
-                </li>
-
-                <!-- Focus (Pomodoro) -->
-                <li class="nav-item my-2">
-                    <a href="/focus" class="nav-link nav-icon {% if active_page == 'focus' %}active{% endif %}">
-                        <i class="bi bi-clock-history"></i>
+                    <a href="/focus" class="nav-link nav-icon focus-anchor {% if active_page == 'focus' %}active{% endif %}" data-focus-anchor>
+                        <span class="focus-ico"><svg class="focus-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="fr-bg" cx="18" cy="18" r="15"/><circle class="fr-fg" cx="18" cy="18" r="15"/></svg><i class="bi bi-clock-history"></i></span>
+                        <span class="focus-min"></span>
                     </a>
                 </li>
 

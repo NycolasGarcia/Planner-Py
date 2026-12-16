@@ -6,6 +6,12 @@
                 data-bs-toggle="offcanvas" data-bs-target="#appAside" aria-label="Abrir menu">
             <i class="bi bi-list fs-5"></i>
         </button>
+        <!-- Mobile: a barra lateral fica atrás do ☰, então o anel do Foco
+             aparece aqui (só com timer ligado) -->
+        <a href="/focus" class="focus-mini focus-anchor d-lg-none align-items-center" data-focus-anchor>
+            <svg class="focus-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="fr-bg" cx="18" cy="18" r="15"/><circle class="fr-fg" cx="18" cy="18" r="15"/></svg>
+            <span class="focus-min"></span>
+        </a>
 
         <span class="fw-semibold d-none d-sm-inline">planner py</span>
 
