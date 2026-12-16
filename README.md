@@ -189,7 +189,7 @@ graph LR
     - [x] Projects
     - [ ] Graph
 
-- [ ] Customização e Luberdade
+- [ ] Customização e Liberdade
     - [ ] Import/Export
     - [ ] Customização
     - [ ] Vaults
