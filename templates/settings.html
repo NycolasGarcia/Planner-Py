@@ -561,16 +561,26 @@
                     </div>
                 </div>
 
-                {% for key, label in [
-                    ("foco.widget_tempo", "Exibir widget de tempo restante"),
-                    ("foco.alarmes", "Permitir alarmes"),
-                    ("foco.notificacoes", "Permitir notificações")
-                ] %}
                 <div class="col-md-6 d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">{{ label }}</span>
-                    <input type="checkbox" class="form-check-input" data-setting="{{ key }}">
+                    <span class="fw-semibold">Exibir widget de tempo restante</span>
+                    <input type="checkbox" class="form-check-input" data-setting="foco.widget_tempo">
                 </div>
-                {% endfor %}
+
+                <!-- Aviso de fim de fase: o som vai dentro da notificação,
+                     então "em som" só vale com "em tela" ligado -->
+                <div class="col-md-6 d-flex justify-content-between align-items-center">
+                    <label class="fw-semibold" for="focoNotifTela">Notificação em tela</label>
+                    <input type="checkbox" class="form-check-input" id="focoNotifTela" data-setting="foco.notificacoes">
+                </div>
+
+                <div class="col-md-6 d-flex justify-content-between align-items-start gap-3" id="focoNotifSomRow">
+                    <div>
+                        <label class="fw-semibold d-block" for="focoNotifSom">Notificação em som</label>
+                        <small class="text-secondary">Apenas disponível caso a notificação em tela esteja ligada</small>
+                    </div>
+                    <input type="checkbox" class="form-check-input flex-shrink-0" id="focoNotifSom" data-setting="foco.alarmes"
+                           data-depends-on="foco.notificacoes">
+                </div>
 
             </div>
         </div>
@@ -665,7 +675,20 @@
             else if (el.type === 'radio') el.checked = (el.value === val);
             else el.value = val;
         });
+        syncSettingDeps();
     }
+
+    // Campo que depende de outro (data-depends-on="<chave checkbox>") fica
+    // desabilitado, e a linha esmaecida, enquanto o outro estiver desligado
+    function syncSettingDeps() {
+        document.querySelectorAll('[data-depends-on]').forEach(el => {
+            const parent = document.querySelector(`[data-setting="${el.dataset.dependsOn}"]`);
+            const off = parent && !parent.checked;
+            el.disabled = off;
+            el.closest('.col-md-6')?.classList.toggle('opacity-50', off);
+        });
+    }
+    document.querySelectorAll('[data-setting]').forEach(el => el.addEventListener('change', syncSettingDeps));
 
     // ── Auto-save ─────────────────────────────────────────────────────────
     async function autoSave(el) {

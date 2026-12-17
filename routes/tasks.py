@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request, jsonify, redirect
 from sqlalchemy import select, func
+from sqlalchemy.orm import object_session
 
 from db.database import SessionLocal
 from models.task import Task
@@ -13,6 +14,7 @@ from models.settings import Setting
 from models.project_card import Card
 from models.project_column import Column
 from models.project import Project
+from routes.events import _expand_occurrences
 
 tasks_bp = Blueprint('tasks', __name__)
 
@@ -32,18 +34,76 @@ def _parse_date(s):
     return date.fromisoformat(s) if s else None
 
 
+# ---------- Lista com prazo recorrente ----------
+# Tarefa de lista cujo prazo é um evento recorrente "reinicia" a cada
+# ocorrência: só conta como feita se foi marcada a partir da última
+# ocorrência (a data vira à meia-noite). Nada é apagado nem gravado na
+# virada: last_check (a data em que foi marcada) já basta pra conta. Sem
+# histórico: marcar de novo sobrescreve a data.
+_occ_cache = {}
+
+
+def _occ_key(event, today):
+    return (event.id, today, event.date_start, event.recurrence_enabled, event.recurrence_type,
+            event.recurrence_interval, event.recurrence_weekdays, event.recurrence_monthdays,
+            event.recurrence_end, event.duration_days)
+
+
+def _occ_window(event):
+    # cobre o maior intervalo possível entre ocorrências (anual / a cada N dias)
+    return timedelta(days=max(400, (event.recurrence_interval or 1) + 1))
+
+
+def _recurring_bounds(event, today=None):
+    """(última ocorrência <= hoje, próxima ocorrência >= hoje) de um evento
+    recorrente; None em cada ponta que não existir."""
+    today = today or date.today()
+    key = _occ_key(event, today)
+    if key not in _occ_cache:
+        if len(_occ_cache) > 512:
+            _occ_cache.clear()
+        w = _occ_window(event)
+        past = _expand_occurrences(event, today - w, today)
+        future = _expand_occurrences(event, today, today + w)
+        _occ_cache[key] = (past[-1] if past else None, future[0] if future else None)
+    return _occ_cache[key]
+
+
+def _period_start(event, today=None):
+    # Começo do período vigente de uma lista com prazo recorrente; None =
+    # lista comum (feito é feito, sem reinício).
+    if not event or not event.recurrence_enabled:
+        return None
+    return _recurring_bounds(event, today)[0]
+
+
 def _task_is_done(task):
-    # Task não tem prazo/recorrência próprio (só a TaskList tem) — "feito" é
-    # sempre binário: presença de last_check = feito, ponto.
-    return task.last_check is not None
+    # Task não tem prazo/recorrência próprio — vem da TaskList. Lista comum:
+    # presença de last_check = feito. Lista com prazo recorrente: só se foi
+    # marcada dentro do período vigente (ver _period_start).
+    if task.last_check is None:
+        return False
+    tl = task.task_list
+    if not tl or not tl.event_id:
+        return True
+    session = object_session(task)
+    event = session.get(Event, tl.event_id) if session else None
+    start = _period_start(event)
+    return start is None or task.last_check >= start
 
 
 def _serialize_deadline(event):
     if not event:
         return None
+    shown = event.date_start
+    if event.recurrence_enabled:
+        # recorrente: mostra a próxima ocorrência (hoje, se cai hoje), nunca a
+        # primeira — senão uma lista diária aparece "atrasada" há semanas
+        last, nxt = _recurring_bounds(event)
+        shown = nxt or last or event.date_start
     return {
         'event_id':            event.id,
-        'date':                event.date_start.isoformat(),
+        'date':                shown.isoformat(),
         'recurrence_enabled':  event.recurrence_enabled,
     }
 

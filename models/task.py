@@ -24,9 +24,10 @@ class Task(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, nullable=True)
 
-    # "Feito" simples: presença = feito, None = não feito. Task nunca tem
-    # prazo/recorrência próprio (só a TaskList tem — ver models/task_list.py),
-    # então não existe "ocorrência recorrente" pra comparar aqui.
+    # Data em que foi marcada (None = aberta). Lista comum: presença = feito.
+    # Lista com prazo recorrente: só vale se for da ocorrência vigente em
+    # diante, então a tarefa "reinicia" sozinha à meia-noite (ver
+    # _task_is_done em routes/tasks.py). Sem histórico.
     last_check = Column(Date, nullable=True)
 
     # Task só existe dentro da sua TaskList — sem ícone, cor, nota vinculada
