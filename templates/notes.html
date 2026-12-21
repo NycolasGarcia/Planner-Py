@@ -94,7 +94,7 @@
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;">Notas</h1>
             <div class="d-flex gap-1">
-                <button class="btn btn-sm bg-accent-subtle" id="newNoteBtn">Novo</button>
+                <button class="btn btn-sm bg-accent-subtle" id="newNoteBtn" data-shortcut="novo">Novo</button>
                 <button class="btn btn-sm btn-outline-secondary" type="button" id="newFolderBtn" title="Nova pasta">
                     <i class="bi bi-folder-plus"></i>
                 </button>
@@ -210,14 +210,14 @@
                     </button>
                     <input type="text"
                            class="form-control border-0 fw-bold flex-grow-1"
-                           placeholder="Título da nota" id="noteTitleInput">
+                           placeholder="Título da nota" id="noteTitleInput" data-shortcut="nome">
                 </div>
 
                 <!-- Linha 2: cor, ícone, pasta, vínculos, depois as ações. -->
                 <div class="d-flex align-items-center gap-2 mt-2">
                     <!-- Seletor de cor -->
                     <button class="btn btn-sm btn-outline-secondary flex-shrink-0" type="button" id="noteColorBtn"
-                            data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#noteColorValue">
+                            data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#noteColorValue" data-shortcut="cor">
                         <span class="rounded-circle d-inline-block bg-accent" id="noteColorDot"
                               style="width:14px;height:14px;"></span>
                     </button>
@@ -226,7 +226,7 @@
                     <!-- Botão de ícone -->
                     <button class="btn btn-sm btn-outline-accent flex-shrink-0" type="button"
                             data-bs-toggle="modal" data-bs-target="#iconPickerModal"
-                            data-target-input="#noteIconValue" title="Escolher ícone">
+                            data-target-input="#noteIconValue" data-shortcut="icone" title="Escolher ícone">
                         <i class="bi bi-tag" id="noteIconPreview"></i>
                     </button>
                     <input type="hidden" id="noteIconValue">
@@ -241,7 +241,7 @@
 
                     <!-- Vínculos -->
                     <button class="btn btn-sm btn-outline-info flex-shrink-0" type="button"
-                            id="noteLinkBtn" title="Vínculos (pasta, eventos, listas, projetos)">
+                            id="noteLinkBtn" data-shortcut="vinculo" title="Vínculos (pasta, eventos, listas, projetos)">
                         <i class="bi bi-bezier2"></i>
                     </button>
 
@@ -260,7 +260,7 @@
                             <i class="bi bi-download"></i>
                         </button>
                         <button class="btn btn-sm btn-outline-danger" type="button"
-                                id="noteDeleteBtn" title="Excluir nota">
+                                id="noteDeleteBtn" data-shortcut="excluir" title="Excluir nota">
                             <i class="bi bi-trash"></i>
                         </button>
                     </div>
@@ -290,16 +290,16 @@
                     </button>
                     <i class="bi bi-folder2-open fs-4 flex-shrink-0" id="fvHeaderIcon" aria-hidden="true"></i>
                     <input type="text" class="form-control border-0 fw-bold flex-grow-1" style="font-size: 1.25rem;"
-                           id="fvNameInput" aria-label="Nome da pasta" placeholder="Nome da pasta">
+                           id="fvNameInput" data-shortcut="nome" aria-label="Nome da pasta" placeholder="Nome da pasta">
                 </div>
                 <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
                     <button class="btn btn-sm btn-outline-secondary flex-shrink-0" type="button" title="Cor da pasta" aria-label="Cor da pasta"
-                            data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#fvColorValue">
+                            data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#fvColorValue" data-shortcut="cor">
                         <span class="rounded-circle d-inline-block bg-accent" id="fvColorDot" style="width: .9rem; height: .9rem;"></span>
                     </button>
                     <input type="hidden" id="fvColorValue">
                     <button class="btn btn-sm btn-outline-accent flex-shrink-0" type="button" title="Ícone da pasta" aria-label="Ícone da pasta"
-                            data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#fvIconValue">
+                            data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#fvIconValue" data-shortcut="icone">
                         <i class="bi bi-folder" id="fvIconPreview"></i>
                     </button>
                     <input type="hidden" id="fvIconValue">
@@ -309,7 +309,7 @@
                     <button class="btn btn-sm btn-outline-success flex-shrink-0" type="button" id="fvPinBtn" title="Fixar pasta" aria-label="Fixar pasta">
                         <i class="bi bi-pin"></i>
                     </button>
-                    <button class="btn btn-sm btn-outline-danger flex-shrink-0 ms-auto" type="button" id="fvDeleteBtn" title="Excluir pasta (as notas ficam sem pasta)" aria-label="Excluir pasta">
+                    <button class="btn btn-sm btn-outline-danger flex-shrink-0 ms-auto" type="button" id="fvDeleteBtn" data-shortcut="excluir" title="Excluir pasta (as notas ficam sem pasta)" aria-label="Excluir pasta">
                         <i class="bi bi-trash"></i>
                     </button>
                 </div>
@@ -465,6 +465,7 @@
         status: ['lines', 'words', 'cursor'],
         // mesma toolbar do painel de notas do board (static/js/note_toolbar.js)
         toolbar: noteEditorToolbar({ beforeToggle: saveIfDirty }),
+        shortcuts: noteEditorShortcutsOff(),   // os de Settings > Atalhos entram abaixo
         previewRender(plainText, previewEl) {
             const html = marked.parse(plainText || '');
             // EasyMDE só torna o container de preview visível (display:block) DEPOIS
@@ -502,6 +503,7 @@
             return null;
         },
     });
+    bindNoteEditorShortcuts(easyMDE);
     easyMDE.codemirror.on('change', markDirty);
 
     // Preview cheio (não side-by-side) tem 2 bugs cuja causa raiz é a MESMA

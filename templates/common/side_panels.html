@@ -1,0 +1,259 @@
+{# Painéis laterais (Multitarefa): um por tipo de objeto, até
+   multitarefa.max_paineis abertos ao mesmo tempo. Offcanvas do Bootstrap sem
+   backdrop e com scroll liberado: a tela de trás continua sendo usada, e o
+   painel só sai pelo "Fechar". Posição/tamanho/empurrar a tela: JS em
+   static/js/side_panels.js (variáveis --sp-*). Nota, Evento e Lista têm o
+   mesmo esqueleto (macro abaixo); Projeto mostra uma coluna por vez. #}
+<style>
+    .side-panel.offcanvas-end {
+        --bs-offcanvas-width: var(--sp-w, 26rem);
+        width: var(--sp-w, 26rem);
+        top: var(--sp-top, 0px);
+        bottom: auto;
+        height: var(--sp-h, 100dvh);
+        right: var(--sp-right, 0px);
+        z-index: 1040;   /* abaixo dos modais (seletores de cor/ícone, vínculo) */
+        font-size: var(--sp-font, 1rem);
+        transition: transform .3s ease-in-out, right .3s ease-in-out, top .3s ease-in-out, height .3s ease-in-out, width .3s ease-in-out;
+        box-shadow: -.25rem 0 1rem rgba(0, 0, 0, .25);
+    }
+    .side-panel.sp-portrait.offcanvas-end { border-left: 0; border-top: var(--bs-offcanvas-border-width) solid var(--bs-offcanvas-border-color); }
+    .side-panel.sp-instant { transition: none !important; }
+    /* controles do Bootstrap usam rem fixo: aqui seguem a fonte do painel */
+    .side-panel :is(.form-control, .form-select, .btn, .input-group-text, .form-check-label, .dropdown-item) { font-size: 1em; }
+    .side-panel :is(.form-control-sm, .form-select-sm, .btn-sm) { font-size: .9em; }
+    .side-panel .offcanvas-header { padding: .5em .75em; gap: .4em; border-bottom: 1px solid var(--bs-border-color); position: relative; }
+    .side-panel .offcanvas-body { padding: .6em .75em; display: flex; flex-direction: column; gap: .55em; min-height: 0; }
+    .side-panel .sp-footer { padding: .35em .75em; border-top: 1px solid var(--bs-border-color); font-size: .85em; }
+    .side-panel .btn-icon { padding: .2em .45em; line-height: 1.2; }
+    .side-panel .sp-name { font-weight: 600; }
+    .side-panel.flash { animation: sp-flash .6s; }
+    @keyframes sp-flash { 50% { box-shadow: -.25rem 0 1.5rem rgba(var(--app-accent-rgb), .9); } }
+
+    /* seletor do item (busca + lista + novo), sem Popper */
+    .sp-pick-menu {
+        position: absolute; left: .75em; right: .75em; top: 100%; z-index: 5;
+        max-height: min(60vh, 24em); overflow: auto;
+        background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
+        border-radius: var(--bs-border-radius); box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .3); padding: .3em;
+    }
+    .sp-pick-menu .dropdown-item { border-radius: var(--bs-border-radius-sm); padding: .3em .5em; }
+    .sp-chip { cursor: pointer; font-weight: 400; }
+    .sp-chip:hover { filter: brightness(1.15); }
+    .sp-empty { text-align: center; color: var(--bs-secondary-color); padding: 2em .5em; }
+
+    /* Nota: EasyMDE ocupa o resto da altura */
+    .side-panel .sp-editor { flex: 1; min-height: 10em; display: flex; flex-direction: column; }
+    .side-panel .sp-editor .EasyMDEContainer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .side-panel .sp-editor .editor-toolbar { padding: .15em; display: flex; flex-wrap: wrap; border-color: var(--bs-border-color); }
+    .side-panel .sp-editor .editor-toolbar button { width: 1.9em; height: 1.9em; color: var(--bs-body-color); border: 0; }
+    .side-panel .sp-editor .editor-toolbar button.active, .side-panel .sp-editor .editor-toolbar button:hover { background: var(--bs-tertiary-bg); }
+    .side-panel .sp-editor .editor-toolbar i.separator { border-color: var(--bs-border-color); }
+    .side-panel .sp-editor .CodeMirror {
+        flex: 1; min-height: 0; height: auto; font-size: .95em;
+        background: var(--bs-body-bg); color: var(--bs-body-color); border-color: var(--bs-border-color);
+    }
+    .side-panel .sp-editor .CodeMirror-cursor { border-color: var(--bs-body-color); }
+    .side-panel .sp-editor .editor-preview { background: var(--bs-body-bg); color: var(--bs-body-color); font-size: .95em; }
+    .side-panel .sp-editor .editor-statusbar { display: none; }
+
+    /* Lista */
+    .sp-task { display: flex; align-items: center; gap: .45em; padding: .25em .1em; border-radius: var(--bs-border-radius-sm); }
+    .sp-task:hover { background: var(--bs-tertiary-bg); }
+    .sp-task .sp-task-name { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: text; }
+    .sp-task.done .sp-task-name { text-decoration: line-through; opacity: .6; }
+    .sp-task .sp-task-del { visibility: hidden; }
+    .sp-task:hover .sp-task-del, .sp-task:focus-within .sp-task-del { visibility: visible; }
+    @media (hover: none) { .sp-task .sp-task-del { visibility: visible; } }
+
+    /* Evento */
+    .side-panel .sp-days { display: flex; flex-wrap: wrap; gap: .25em; }
+    .side-panel .sp-days .btn { flex: 0 0 auto; padding: .15em .4em; }
+    .side-panel .sp-days.sp-month .btn { flex: 0 0 2.3em; padding-left: 0; padding-right: 0; }
+
+    /* Projeto: uma coluna por vez */
+    .sp-col-nav { display: flex; align-items: center; gap: .3em; }
+    .sp-col-nav .sp-col-name { flex: 1; min-width: 0; text-align: center; font-weight: 600; border-radius: var(--bs-border-radius); padding: .25em .5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sp-col-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: .4em; }
+    .sp-col-dots button { width: .65em; height: .65em; border-radius: 50%; border: 0; padding: 0; opacity: .4; }
+    .sp-col-dots button.active { opacity: 1; transform: scale(1.3); }
+    .sp-card { border: 1px solid var(--bs-border-color); border-left: .25em solid var(--sp-c); border-radius: var(--bs-border-radius); padding: .45em .55em; cursor: pointer; }
+    .sp-card:hover { background: var(--bs-tertiary-bg); }
+    .sp-card .sp-card-more { display: none; cursor: default; }
+    .sp-card.open .sp-card-more { display: block; }
+</style>
+
+{% macro panel_head(kind, label, icon) %}
+    <div class="offcanvas-header">
+        <i class="bi {{ icon }} text-accent flex-shrink-0" title="{{ label }}"></i>
+        <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1 text-start text-truncate sp-pick-btn" title="Trocar {{ label|lower }}">
+            <span class="sp-pick-label">{{ label }}</span> <i class="bi bi-chevron-down float-end"></i>
+        </button>
+        <button type="button" class="btn btn-sm bg-accent-subtle flex-shrink-0 sp-new" data-shortcut="novo" title="Criar novo">
+            <i class="bi bi-plus-lg"></i>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0 sp-close">Fechar</button>
+        <div class="sp-pick-menu d-none">
+            <input type="text" class="form-control form-control-sm mb-1 sp-pick-search" placeholder="Buscar…">
+            <div class="sp-pick-list"></div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro item_row(pin=True) %}
+    <div class="d-flex align-items-center gap-1">
+        <button type="button" class="btn btn-sm btn-outline-secondary btn-icon flex-shrink-0 sp-color-btn" title="Cor"
+                data-shortcut="cor"><span class="rounded-circle d-inline-block bg-accent sp-color-dot" style="width: .85em; height: .85em;"></span></button>
+        <input type="hidden" class="sp-color-input">
+        <button type="button" class="btn btn-sm btn-outline-accent btn-icon flex-shrink-0 sp-icon-btn" title="Ícone"
+                data-shortcut="icone"><i class="bi sp-icon-preview"></i></button>
+        <input type="hidden" class="sp-icon-input">
+        <input type="text" class="form-control form-control-sm sp-name" data-shortcut="nome" placeholder="Nome">
+        <button type="button" class="btn btn-sm btn-outline-info btn-icon flex-shrink-0 sp-link" data-shortcut="vinculo" title="Vínculos"><i class="bi bi-bezier2"></i></button>
+        {% if pin %}<button type="button" class="btn btn-sm btn-outline-success btn-icon flex-shrink-0 sp-pin" title="Fixar"><i class="bi bi-pin"></i></button>{% endif %}
+        <button type="button" class="btn btn-sm btn-outline-danger btn-icon flex-shrink-0 sp-delete" data-shortcut="excluir" title="Excluir"><i class="bi bi-trash"></i></button>
+    </div>
+    <div class="d-flex flex-wrap gap-1 sp-links"></div>
+{% endmacro %}
+
+{% macro panel_foot(label) %}
+    <div class="sp-footer d-flex align-items-center">
+        <a href="#" class="text-secondary sp-open-tab"><i class="bi bi-box-arrow-up-right"></i> Abrir em {{ label }}</a>
+    </div>
+{% endmacro %}
+
+<div id="sidePanels">
+
+    <!-- NOTA -->
+    <div class="offcanvas offcanvas-end side-panel" tabindex="-1" data-kind="note" aria-label="Painel de nota"
+         data-bs-backdrop="false" data-bs-scroll="true" data-bs-keyboard="false">
+        {{ panel_head('note', 'Nota', 'bi-journal-text') }}
+        <div class="offcanvas-body">
+            <div class="sp-empty d-none">Escolha uma nota acima ou crie uma nova.</div>
+            <div class="sp-content d-flex flex-column gap-2 flex-grow-1" style="min-height: 0;">
+                {{ item_row() }}
+                <div class="sp-editor"><textarea class="sp-note-text"></textarea></div>
+            </div>
+        </div>
+        {{ panel_foot('Notas') }}
+    </div>
+
+    <!-- EVENTO -->
+    <div class="offcanvas offcanvas-end side-panel" tabindex="-1" data-kind="event" aria-label="Painel de evento"
+         data-bs-backdrop="false" data-bs-scroll="true" data-bs-keyboard="false">
+        {{ panel_head('event', 'Evento', 'bi-calendar-event') }}
+        <div class="offcanvas-body">
+            <div class="sp-empty d-none">Escolha um evento acima ou crie um novo.</div>
+            <div class="sp-content d-flex flex-column gap-2">
+                {{ item_row(pin=False) }}
+                <div class="row g-1">
+                    <div class="col-6">
+                        <label class="form-label small text-secondary mb-0">Data início</label>
+                        <input type="date" class="form-control form-control-sm" data-ev="date_start">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small text-secondary mb-0">Data fim</label>
+                        <input type="date" class="form-control form-control-sm" data-ev="recurrence_end" title="Fim da repetição">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small text-secondary mb-0">Hora início</label>
+                        <input type="time" class="form-control form-control-sm" data-ev="time_start">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small text-secondary mb-0">Hora fim</label>
+                        <input type="time" class="form-control form-control-sm" data-ev="time_end">
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <label class="fw-semibold small" for="spEvRec">Recorrência</label>
+                    <input type="checkbox" class="form-check-input" id="spEvRec" data-ev="recurrence_enabled">
+                </div>
+                <div class="sp-ev-rec d-none d-flex flex-column gap-1">
+                    <select class="form-select form-select-sm" data-ev="recurrence_type">
+                        <option value="weekdays">Dias da semana</option>
+                        <option value="monthday">Dia do mês</option>
+                        <option value="interval">Intervalo</option>
+                        <option value="yearday">Anual</option>
+                    </select>
+                    <div class="sp-days" data-rec="weekdays">
+                        {% for label in ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"] %}
+                        <input type="checkbox" class="btn-check" id="spEvWd{{ loop.index0 }}" data-wd="{{ loop.index0 }}">
+                        <label class="btn btn-sm btn-outline-accent" for="spEvWd{{ loop.index0 }}">{{ label }}</label>
+                        {% endfor %}
+                    </div>
+                    <div class="sp-days sp-month" data-rec="monthday">
+                        {% for d in range(1, 32) %}
+                        <input type="checkbox" class="btn-check" id="spEvMd{{ d }}" data-md="{{ d }}">
+                        <label class="btn btn-sm btn-outline-accent" for="spEvMd{{ d }}">{{ d }}</label>
+                        {% endfor %}
+                    </div>
+                    <div class="input-group input-group-sm" data-rec="interval">
+                        <span class="input-group-text">A cada</span>
+                        <input type="number" class="form-control" min="1" data-ev="recurrence_interval">
+                        <span class="input-group-text">dias</span>
+                    </div>
+                    <small class="text-secondary" data-rec="yearday">Repete todo ano no dia da data de início</small>
+                    <small class="text-secondary" data-rec-hint>O dia da data de início fica sempre marcado</small>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <label class="fw-semibold small" for="spEvDur">Duração</label>
+                    <input type="checkbox" class="form-check-input" id="spEvDur" data-ev="duration_on">
+                </div>
+                <div class="input-group input-group-sm sp-ev-dur d-none">
+                    <span class="input-group-text">Dura</span>
+                    <input type="number" class="form-control" min="2" value="2" data-ev="duration_days">
+                    <span class="input-group-text">dias</span>
+                </div>
+            </div>
+        </div>
+        {{ panel_foot('Eventos') }}
+    </div>
+
+    <!-- LISTA -->
+    <div class="offcanvas offcanvas-end side-panel" tabindex="-1" data-kind="tasklist" aria-label="Painel de lista"
+         data-bs-backdrop="false" data-bs-scroll="true" data-bs-keyboard="false">
+        {{ panel_head('tasklist', 'Lista', 'bi-check2-square') }}
+        <div class="offcanvas-body">
+            <div class="sp-empty d-none">Escolha uma lista acima ou crie uma nova.</div>
+            <div class="sp-content d-flex flex-column gap-2">
+                {{ item_row() }}
+                <div class="d-flex align-items-center gap-2 small">
+                    <span class="sp-rank"></span>
+                    <span class="sp-deadline text-secondary"></span>
+                    <span class="ms-auto text-secondary sp-count"></span>
+                    <button type="button" class="btn btn-sm btn-outline-success btn-icon sp-complete-all" title="Marcar todas como concluídas"><i class="bi bi-check2-all"></i></button>
+                </div>
+                <div class="progress" style="height: .4em;"><div class="progress-bar bg-accent sp-bar"></div></div>
+                <div class="sp-tasks"></div>
+                <input type="text" class="form-control form-control-sm sp-new-task" placeholder="+ Nova tarefa (Enter)">
+                <div class="sp-done-wrap d-none">
+                    <div class="text-center text-secondary small my-1">Concluídas</div>
+                    <div class="sp-tasks-done"></div>
+                </div>
+            </div>
+        </div>
+        {{ panel_foot('Atividades') }}
+    </div>
+
+    <!-- PROJETO -->
+    <div class="offcanvas offcanvas-end side-panel" tabindex="-1" data-kind="project" aria-label="Painel de projeto"
+         data-bs-backdrop="false" data-bs-scroll="true" data-bs-keyboard="false">
+        {{ panel_head('project', 'Projeto', 'bi-kanban') }}
+        <div class="offcanvas-body">
+            <div class="sp-empty d-none">Escolha um projeto acima ou crie um novo.</div>
+            <div class="sp-content d-flex flex-column gap-2">
+                {{ item_row() }}
+                <div class="sp-col-nav">
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-icon sp-col-prev" title="Coluna anterior"><i class="bi bi-chevron-left"></i></button>
+                    <div class="sp-col-name"></div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-icon sp-col-next" title="Próxima coluna"><i class="bi bi-chevron-right"></i></button>
+                </div>
+                <div class="sp-col-dots"></div>
+                <div class="d-flex flex-column gap-1 sp-cards"></div>
+                <input type="text" class="form-control form-control-sm sp-new-card" placeholder="+ Novo card nesta coluna (Enter)">
+            </div>
+        </div>
+        {{ panel_foot('Projetos') }}
+    </div>
+
+</div>

@@ -234,23 +234,23 @@
                 <i class="bi bi-arrow-left"></i>
             </a>
             <input type="text" class="form-control border-0 fw-bold flex-grow-1" style="font-size: 1.25rem;"
-                   placeholder="Nome do projeto" id="projectNameInput">
+                   placeholder="Nome do projeto" id="projectNameInput" data-shortcut="nome">
         </div>
 
         <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
             <button class="btn btn-sm btn-outline-secondary flex-shrink-0" type="button" id="projectColorBtn"
-                    data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#projectColorValue">
+                    data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#projectColorValue" data-shortcut="cor">
                 <span class="rounded-circle d-inline-block" id="projectColorDot" style="width:14px;height:14px;"></span>
             </button>
             <input type="hidden" id="projectColorValue">
 
             <button class="btn btn-sm btn-outline-accent flex-shrink-0" type="button" id="projectIconBtn"
-                    data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#projectIconValue" title="Escolher ícone">
+                    data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#projectIconValue" data-shortcut="icone" title="Escolher ícone">
                 <i class="bi bi-kanban" id="projectIconPreview"></i>
             </button>
             <input type="hidden" id="projectIconValue">
 
-            <button class="btn btn-sm btn-outline-info flex-shrink-0" type="button" id="projectLinkBtn" title="Vínculos (prazo, nota)">
+            <button class="btn btn-sm btn-outline-info flex-shrink-0" type="button" id="projectLinkBtn" data-shortcut="vinculo" title="Vínculos (prazo, nota)">
                 <i class="bi bi-bezier2"></i>
             </button>
 
@@ -262,7 +262,7 @@
                 <i class="bi bi-floppy"></i>
             </button>
 
-            <button class="btn btn-sm btn-outline-danger flex-shrink-0 ms-auto" type="button" id="projectDeleteBtn" title="Excluir projeto">
+            <button class="btn btn-sm btn-outline-danger flex-shrink-0 ms-auto" type="button" id="projectDeleteBtn" data-shortcut="excluir" title="Excluir projeto">
                 <i class="bi bi-trash"></i>
             </button>
         </div>
@@ -286,7 +286,7 @@
 
                     <div>
                         <label class="form-label small text-muted mb-1" for="cardNameInput">Nome</label>
-                        <input type="text" class="form-control form-control-sm" id="cardNameInput">
+                        <input type="text" class="form-control form-control-sm" id="cardNameInput" data-shortcut="nome">
                         <div class="small text-info mt-1 d-none" id="cardNameLinkedHint"><i class="bi bi-link-45deg"></i> Nome vem da lista vinculada.</div>
                     </div>
 
@@ -304,14 +304,14 @@
                     <div>
                         <label class="form-label small text-muted mb-1">Vínculos</label>
                         <div class="d-flex flex-wrap gap-1 mb-2" id="cardLinksSummary"></div>
-                        <button class="btn btn-sm btn-outline-info w-100" type="button" id="cardLinksBtn">
+                        <button class="btn btn-sm btn-outline-info w-100" type="button" id="cardLinksBtn" data-shortcut="vinculo">
                             <i class="bi bi-bezier2"></i> Vínculos e prioridade
                         </button>
                     </div>
 
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-sm btn-outline-danger me-auto" type="button" id="cardDeleteBtn">
+                    <button class="btn btn-sm btn-outline-danger me-auto" type="button" id="cardDeleteBtn" data-shortcut="excluir">
                         <i class="bi bi-trash"></i> Excluir cartão
                     </button>
                     <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
@@ -770,11 +770,13 @@
         spellChecker: false,
         status: ['lines', 'words', 'cursor'],
         toolbar: noteEditorToolbar({ beforeToggle: persistActiveNote }),
+        shortcuts: noteEditorShortcutsOff(),   // os de Settings > Atalhos entram abaixo
         previewRender(plainText, previewEl) {
             previewEl.innerHTML = marked.parse(plainText || '');
             return null;
         },
     });
+    bindNoteEditorShortcuts(projectNotesMDE);
     applyNoteToolbarPosition(document.getElementById('noteEditorWrap'));
 
     let suppressAutosave = false;   // value() programático não conta como edição

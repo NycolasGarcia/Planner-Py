@@ -2,31 +2,63 @@
 // Relacionadas" do board de Projetos: mesma ordem, ícones e atalhos nos
 // dois lugares. Fonte única: mudou aqui, muda nos dois.
 (function () {
+    // Cada botão tem um id de atalho (atalho.editor.<id> em Settings >
+    // Atalhos > Editor de texto). O título mostra o atalho configurado UMA
+    // vez: os atalhos nativos do EasyMDE ficam desligados
+    // (noteEditorShortcutsOff) e os nossos entram por bindNoteEditorShortcuts.
+    const combo = (id) => ((window.__settings || {})[`atalho.editor.${id}`] || '').trim();
+    const tip = (label, id) => combo(id) ? `${label} (${combo(id)})` : label;
+
     // beforeToggle: salva o texto antes de trocar edição ↔ preview/lado a lado.
     window.noteEditorToolbar = function (opts) {
         const beforeToggle = (opts && opts.beforeToggle) || (async () => {});
+        const b = (shortcutId, label, extra) => ({ ...extra, shortcutId, title: tip(label, shortcutId) });
         return [
-            { name: 'heading', action: EasyMDE.toggleHeadingSmaller, text: 'H', title: 'Título (Ctrl+H, clique repetido aumenta o nível)' },
+            b('titulo', 'Título', { name: 'heading', action: EasyMDE.toggleHeadingSmaller, text: 'H' }),
             '|',
-            { name: 'bold', action: EasyMDE.toggleBold, className: 'bi bi-type-bold', title: 'Negrito (Ctrl+B)' },
-            { name: 'italic', action: EasyMDE.toggleItalic, className: 'bi bi-type-italic', title: 'Itálico (Ctrl+I)' },
-            { name: 'strikethrough', action: EasyMDE.toggleStrikethrough, className: 'bi bi-type-strikethrough', title: 'Tachado' },
+            b('negrito', 'Negrito', { name: 'bold', action: EasyMDE.toggleBold, className: 'bi bi-type-bold' }),
+            b('italico', 'Itálico', { name: 'italic', action: EasyMDE.toggleItalic, className: 'bi bi-type-italic' }),
+            b('tachado', 'Tachado', { name: 'strikethrough', action: EasyMDE.toggleStrikethrough, className: 'bi bi-type-strikethrough' }),
             '|',
-            { name: 'code', action: EasyMDE.toggleCodeBlock, className: 'bi bi-code-slash', title: 'Código (Ctrl+Alt+C)' },
-            { name: 'quote', action: EasyMDE.toggleBlockquote, className: 'bi bi-blockquote-left', title: "Citação (Ctrl+')" },
-            { name: 'unordered-list', action: EasyMDE.toggleUnorderedList, className: 'bi bi-list-ul', title: 'Lista (Ctrl+L)' },
-            { name: 'ordered-list', action: EasyMDE.toggleOrderedList, className: 'bi bi-list-ol', title: 'Lista numerada (Ctrl+Alt+L)' },
-            { name: 'check-list', action: EasyMDE.toggleCheckList, className: 'bi bi-check2-square', title: 'Checklist (Shift+Ctrl+L)' },
+            b('codigo', 'Código', { name: 'code', action: EasyMDE.toggleCodeBlock, className: 'bi bi-code-slash' }),
+            b('citacao', 'Citação', { name: 'quote', action: EasyMDE.toggleBlockquote, className: 'bi bi-blockquote-left' }),
+            b('lista', 'Lista', { name: 'unordered-list', action: EasyMDE.toggleUnorderedList, className: 'bi bi-list-ul' }),
+            b('lista_num', 'Lista numerada', { name: 'ordered-list', action: EasyMDE.toggleOrderedList, className: 'bi bi-list-ol' }),
+            b('checklist', 'Checklist', { name: 'check-list', action: EasyMDE.toggleCheckList, className: 'bi bi-check2-square' }),
             '|',
-            { name: 'link', action: EasyMDE.drawLink, className: 'bi bi-link-45deg', title: 'Link (Ctrl+K)', noMobile: true },
-            { name: 'image', action: EasyMDE.drawImage, className: 'bi bi-image', title: 'Imagem (Ctrl+Alt+I)', noMobile: true },
-            { name: 'table', action: EasyMDE.drawTable, className: 'bi bi-table', title: 'Tabela', noMobile: true },
-            { name: 'horizontal-rule', action: EasyMDE.drawHorizontalRule, className: 'bi bi-dash-lg', title: 'Linha horizontal' },
+            b('link', 'Link', { name: 'link', action: EasyMDE.drawLink, className: 'bi bi-link-45deg', noMobile: true }),
+            b('imagem', 'Imagem', { name: 'image', action: EasyMDE.drawImage, className: 'bi bi-image', noMobile: true }),
+            b('tabela', 'Tabela', { name: 'table', action: EasyMDE.drawTable, className: 'bi bi-table', noMobile: true }),
+            b('linha', 'Linha horizontal', { name: 'horizontal-rule', action: EasyMDE.drawHorizontalRule, className: 'bi bi-dash-lg' }),
             '|',
-            { name: 'preview', action: async (editor) => { await beforeToggle(); EasyMDE.togglePreview(editor); }, className: 'bi bi-eye', title: 'Preview (Ctrl+P)', noDisable: true },
-            { name: 'side-by-side', action: async (editor) => { await beforeToggle(); EasyMDE.toggleSideBySide(editor); }, className: 'bi bi-layout-split', title: 'Lado a lado (F9)', noDisable: true, noMobile: true },
-            { name: 'fullscreen', action: EasyMDE.toggleFullScreen, className: 'bi bi-arrows-fullscreen', title: 'Tela cheia (F11)', noDisable: true },
+            b('preview', 'Preview', { name: 'preview', action: async (editor) => { await beforeToggle(); EasyMDE.togglePreview(editor); }, className: 'bi bi-eye', noDisable: true }),
+            b('lado_a_lado', 'Lado a lado', { name: 'side-by-side', action: async (editor) => { await beforeToggle(); EasyMDE.toggleSideBySide(editor); }, className: 'bi bi-layout-split', noDisable: true, noMobile: true }),
+            b('tela_cheia', 'Tela cheia', { name: 'fullscreen', action: EasyMDE.toggleFullScreen, className: 'bi bi-arrows-fullscreen', noDisable: true }),
         ];
+    };
+
+    // Passar como `shortcuts` no new EasyMDE: desliga todos os atalhos
+    // nativos (e o "(Ctrl-B)" que ele somava ao título de cada botão).
+    window.noteEditorShortcutsOff = function () {
+        const off = {};
+        ['toggleBold', 'toggleItalic', 'drawLink', 'toggleHeadingSmaller', 'toggleHeadingBigger',
+         'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'toggleHeading5', 'toggleHeading6',
+         'cleanBlock', 'drawImage', 'toggleBlockquote', 'toggleOrderedList', 'toggleUnorderedList',
+         'toggleCheckList', 'toggleCodeBlock', 'togglePreview', 'toggleSideBySide', 'toggleFullScreen',
+         'toggleStrikethrough', 'drawTable', 'drawHorizontalRule'].forEach(k => { off[k] = null; });
+        return off;
+    };
+
+    // Depois do new EasyMDE: liga os atalhos configurados, rodando a mesma
+    // ação do botão (preview/lado a lado salvam antes, igual ao clique).
+    window.bindNoteEditorShortcuts = function (mde) {
+        const keys = {};
+        (mde.options.toolbar || []).forEach(item => {
+            if (!item || !item.shortcutId || !combo(item.shortcutId)) return;
+            const cm = window.Shortcuts ? Shortcuts.toCodeMirror(combo(item.shortcutId)) : null;
+            if (cm) keys[cm] = () => { item.action(mde); };
+        });
+        mde.codemirror.addKeyMap(keys);
     };
 
     // Settings > Notas > Posição da toolbar (cima / baixo / auto = baixo

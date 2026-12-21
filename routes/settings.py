@@ -53,7 +53,91 @@ DEFAULT_SETTINGS = {
     'foco.widget_tempo':          'true',
     'foco.alarmes':               'true',   # som junto da notificação
     'foco.notificacoes':          'true',
+    # Painéis laterais (static/js/side_panels.js)
+    'multitarefa.ativo':          'true',
+    'multitarefa.max_paineis':    '2',      # 1 a 4
+    'multitarefa.empurrar':       'true',   # empurra a tela (senão, sobrepõe)
+    'multitarefa.fonte':          '100',    # % do tamanho normal, 70 a 150
 }
+
+
+# ---------- Atalhos de teclado ----------
+# Catálogo único: id, rótulo, categoria e combinação padrão. Cada um vira a
+# chave "atalho.<id>" em settings (vazio = sem atalho). "geral" vale no app
+# todo (static/js/shortcuts.js, desligado enquanto se digita num campo);
+# "editor" vale dentro do editor de notas (static/js/note_toolbar.js).
+SHORTCUT_GROUPS = [
+    ('geral', 'Geral', [
+        ('aba', 'Atalhos de aba', [
+            ('aba.inicio',    'Início',        'Ctrl+1'),
+            ('aba.notas',     'Notas',         'Ctrl+2'),
+            ('aba.eventos',   'Eventos',       'Ctrl+3'),
+            ('aba.tarefas',   'Atividades',    'Ctrl+4'),
+            ('aba.projetos',  'Projetos',      'Ctrl+5'),
+            ('aba.foco',      'Foco',          'Ctrl+6'),
+            ('aba.grafos',    'Grafos',        'Ctrl+7'),
+            ('aba.config',    'Configurações', 'Ctrl+8'),
+            ('aba.perfil',    'Perfil',        'Ctrl+9'),
+        ]),
+        ('rapido', 'Conteúdo rápido', [
+            ('rapido.busca',   'Pesquisar',                     'Ctrl+K'),
+            # Os de painel só abrem o painel (criar é o + dele); sem Multitarefa,
+            # viram iguais aos "_tela" (criam na aba)
+            ('rapido.nota',         'Painel de notas',                  'Ctrl+N'),
+            ('rapido.evento',       'Painel de eventos',                'Ctrl+E'),
+            ('rapido.lista',        'Painel de listas',                 'Ctrl+T'),
+            ('rapido.projeto',      'Painel de projetos',               'Ctrl+P'),
+            ('rapido.nota_tela',    'Nova nota (na aba Notas)',         'Ctrl+Shift+N'),
+            ('rapido.evento_tela',  'Novo evento (na aba Eventos)',     'Ctrl+Shift+E'),
+            ('rapido.lista_tela',   'Nova lista (na aba Atividades)',   'Ctrl+Shift+T'),
+            ('rapido.projeto_tela', 'Novo projeto (na aba Projetos)',   'Ctrl+Shift+P'),
+            ('rapido.criar',        'Criar novo item na aba aberta',    'Ctrl+Enter'),
+        ]),
+        ('edicao', 'Edição rápida', [
+            ('edicao.vinculo', 'Vínculos do item aberto',   'F1'),
+            ('edicao.nome',    'Editar nome do item aberto', 'F2'),
+            ('edicao.icone',   'Editar ícone do item aberto', 'F3'),
+            ('edicao.cor',     'Editar cor do item aberto',  'F4'),
+            ('edicao.excluir', 'Excluir o item aberto',      'Ctrl+Backspace'),
+            ('edicao.sair',    'Sair do campo de texto',     'Escape'),
+        ]),
+        ('zoom', 'Zoom', [
+            ('zoom.mais',   'Aumentar',        'Ctrl+='),
+            ('zoom.menos',  'Diminuir',        'Ctrl+-'),
+            ('zoom.padrao', 'Voltar para 100%', ''),
+        ]),
+    ]),
+    ('editor', 'Editor de texto', [
+        ('editor', 'Formatação (dentro do editor de notas)', [
+            ('editor.titulo',      'Título',              'Ctrl+H'),
+            ('editor.negrito',     'Negrito',             'Ctrl+B'),
+            ('editor.italico',     'Itálico',             'Ctrl+I'),
+            ('editor.tachado',     'Tachado',             ''),
+            ('editor.codigo',      'Código',              'Ctrl+Alt+C'),
+            ('editor.citacao',     'Citação',             "Ctrl+'"),
+            ('editor.lista',       'Lista',               'Ctrl+L'),
+            ('editor.lista_num',   'Lista numerada',      'Ctrl+Alt+L'),
+            ('editor.checklist',   'Checklist',           'Ctrl+Shift+L'),
+            ('editor.link',        'Link',                'Ctrl+K'),
+            ('editor.imagem',      'Imagem',              'Ctrl+Alt+I'),
+            ('editor.tabela',      'Tabela',              ''),
+            ('editor.linha',       'Linha horizontal',    ''),
+            ('editor.preview',     'Preview',             'Ctrl+P'),
+            ('editor.lado_a_lado', 'Lado a lado',         'F9'),
+            ('editor.tela_cheia',  'Tela cheia',          'F11'),
+        ]),
+    ]),
+]
+# Do sistema: só exibidos (não editáveis) no bloco do editor
+SYSTEM_SHORTCUTS = [
+    ('Ctrl+C', 'Copiar'), ('Ctrl+X', 'Recortar'), ('Ctrl+V', 'Colar'), ('Ctrl+A', 'Selecionar tudo'),
+    ('Ctrl+Z', 'Desfazer'), ('Ctrl+Y', 'Refazer'),
+]
+for _scope, _label, _cats in SHORTCUT_GROUPS:
+    for _cat, _cat_label, _items in _cats:
+        for _id, _lbl, _default in _items:
+            DEFAULT_SETTINGS[f'atalho.{_id}'] = _default
+DEFAULT_SETTINGS['customizacao.zoom'] = '100'   # % do tamanho do texto/interface
 
 
 def get_settings_dict():
@@ -65,7 +149,8 @@ def get_settings_dict():
 
 @settings_bp.route('/settings')
 def settings():
-    return render_template('settings.html', active_page='settings')
+    return render_template('settings.html', active_page='settings',
+                           shortcut_groups=SHORTCUT_GROUPS, system_shortcuts=SYSTEM_SHORTCUTS)
 
 
 @settings_bp.route('/api/settings', methods=['GET'])

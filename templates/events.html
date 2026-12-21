@@ -60,12 +60,12 @@
                  mesmo padrão do header de Notas) + botão Novo. -->
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;">Evento</h1>
-                <button type="button" class="btn btn-sm bg-accent-subtle" id="eventNewBtn" title="Novo evento">Novo</button>
+                <button type="button" class="btn btn-sm bg-accent-subtle" id="eventNewBtn" data-shortcut="novo" title="Novo evento">Novo</button>
             </div>
 
             <hr>
 
-            <input type="text" class="form-control form-control-sm mb-2" placeholder="Nome do evento" id="eventNameInput">
+            <input type="text" class="form-control form-control-sm mb-2" placeholder="Nome do evento" id="eventNameInput" data-shortcut="nome">
 
             <!-- Botões: cor, ícone (accent), link (info, ainda não vincula
                  nada de verdade — Notes tem o mesmo botão no mesmo estado,
@@ -73,20 +73,20 @@
                  depois as ações (salvar/deletar) agrupadas à direita. -->
             <div class="d-flex align-items-center gap-2 mb-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="eventColorBtn"
-                        data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#eventColorValue"
+                        data-bs-toggle="modal" data-bs-target="#colorPickerModal" data-target-input="#eventColorValue" data-shortcut="cor"
                         title="Escolher cor">
                     <span class="rounded-circle d-inline-block bg-accent" id="eventColorDot" style="width:14px;height:14px;"></span>
                 </button>
                 <input type="hidden" id="eventColorValue">
 
                 <button type="button" class="btn btn-sm btn-outline-accent flex-shrink-0" id="eventIconTrigger"
-                        data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#eventIconValue"
+                        data-bs-toggle="modal" data-bs-target="#iconPickerModal" data-target-input="#eventIconValue" data-shortcut="icone"
                         title="Escolher ícone">
                     <i class="bi bi-calendar-event" id="eventIconPreview"></i>
                 </button>
                 <input type="hidden" id="eventIconValue">
 
-                <button type="button" class="btn btn-sm btn-outline-info flex-shrink-0" id="eventLinkBtn"
+                <button type="button" class="btn btn-sm btn-outline-info flex-shrink-0" id="eventLinkBtn" data-shortcut="vinculo"
                         title="Vínculos (nota/pasta, lista, projeto)" disabled>
                     <i class="bi bi-bezier2"></i>
                 </button>
@@ -95,7 +95,7 @@
                     <button type="button" class="btn btn-sm btn-outline-primary" id="eventSaveBtn" title="Salvar evento">
                         <i class="bi bi-floppy"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" id="eventDeleteBtn" title="Excluir evento" disabled>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="eventDeleteBtn" data-shortcut="excluir" title="Excluir evento" disabled>
                         <i class="bi bi-trash"></i>
                     </button>
                 </div>

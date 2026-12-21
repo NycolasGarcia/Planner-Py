@@ -103,6 +103,8 @@
                 ("projetos", "Projetos", "bi-kanban"),
                 ("foco", "Foco", "bi-clock-history"),
                 ("grafos", "Grafos", "bi-diagram-3"),
+                ("multitarefa", "Multitarefa", "bi-layout-sidebar-reverse"),
+                ("atalhos", "Atalhos", "bi-keyboard"),
                 ("info", "Info", "bi-info-circle")
             ] %}
             {% for id, label, icon in sections %}
@@ -585,6 +587,101 @@
             </div>
         </div>
 
+        <!-- MULTITAREFA: painéis laterais (static/js/side_panels.js) -->
+        <div class="settings-section d-none" data-section="multitarefa">
+            <h2 class="d-flex align-items-center gap-2"><i class="bi bi-layout-sidebar-reverse"></i> Multitarefa</h2>
+            <hr>
+            <p class="text-secondary small mb-4">
+                Painéis que entram pela direita (nota, evento, lista e projeto) e ficam abertos junto da tela,
+                até você clicar em "Fechar". Ctrl+N/E/T/P abrem o painel (pra consultar ou trocar de item; criar é o + dele); Ctrl+Shift+N/E/T/P criam direto na aba.
+            </p>
+
+            <div class="row g-4">
+                <div class="col-md-6 d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <label class="fw-semibold d-block" for="mtAtivo">Painéis laterais</label>
+                        <small class="text-secondary">Desligado, Ctrl+N/E/T/P voltam a criar na tela normal</small>
+                    </div>
+                    <input type="checkbox" class="form-check-input flex-shrink-0" id="mtAtivo" data-setting="multitarefa.ativo">
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="mtMax">Painéis abertos ao mesmo tempo</label>
+                    <input type="number" class="form-control" id="mtMax" min="1" max="4" step="1" inputmode="numeric"
+                           data-setting="multitarefa.max_paineis" data-depends-on="multitarefa.ativo">
+                    <small class="text-secondary">De 1 a 4. Abrir um a mais fecha o mais antigo.</small>
+                </div>
+
+                <div class="col-md-6 d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <label class="fw-semibold d-block" for="mtEmpurrar">Empurrar a tela</label>
+                        <small class="text-secondary">A tela normal encolhe pra nada ficar escondido. Desligado, os painéis ficam por cima.</small>
+                    </div>
+                    <input type="checkbox" class="form-check-input flex-shrink-0" id="mtEmpurrar" data-setting="multitarefa.empurrar"
+                           data-depends-on="multitarefa.ativo">
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Tamanho da fonte dos painéis</label>
+                    <div class="input-group" style="max-width: 14rem;">
+                        <button type="button" class="btn btn-outline-secondary" id="mtFonteMenos" title="Diminuir"><i class="bi bi-dash-lg"></i></button>
+                        <span class="input-group-text flex-grow-1 justify-content-center" id="mtFonteLabel">100%</span>
+                        <button type="button" class="btn btn-outline-secondary" id="mtFontemais" title="Aumentar"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                    <input type="hidden" data-setting="multitarefa.fonte" id="mtFonte">
+                </div>
+            </div>
+        </div>
+
+        <!-- ATALHOS: catálogo em routes/settings.py (SHORTCUT_GROUPS); cada
+             linha grava "atalho.<id>" num input escondido, pelo mesmo
+             autosave dos outros campos -->
+        <div class="settings-section d-none" data-section="atalhos">
+            <h2 class="d-flex align-items-center gap-2"><i class="bi bi-keyboard"></i> Atalhos</h2>
+            <hr>
+            <p class="text-secondary small mb-4">
+                Clique num atalho e pressione a nova combinação (Esc cancela). Os atalhos gerais ficam
+                desligados enquanto você digita num campo ou no editor de notas; lá valem os do editor, e "Sair do campo de texto" tira o foco pra eles voltarem.
+            </p>
+
+            {% for scope, scope_label, cats in shortcut_groups %}
+            <div class="mb-5" data-shortcut-scope="{{ scope }}">
+                <h3 class="h5 fw-semibold mb-3">{{ scope_label }}</h3>
+                {% for cat, cat_label, items in cats %}
+                <div class="mb-4">
+                    <div class="text-secondary small text-uppercase fw-semibold mb-2" style="letter-spacing: .04em;">{{ cat_label }}</div>
+                    <div class="list-group">
+                        {% for id, label, default in items %}
+                        <div class="list-group-item d-flex align-items-center gap-2 flex-wrap shortcut-row" data-shortcut-id="{{ id }}" data-default="{{ default }}">
+                            <span class="flex-grow-1">{{ label }}
+                                <small class="d-block text-danger shortcut-msg"></small>
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary shortcut-rec" title="Clique e pressione a combinação"></button>
+                            <button type="button" class="btn btn-sm btn-link text-secondary p-1 shortcut-clear" title="Remover atalho" aria-label="Remover atalho"><i class="bi bi-x-lg"></i></button>
+                            <button type="button" class="btn btn-sm btn-link text-secondary p-1 shortcut-reset" title="Voltar ao padrão ({{ default or 'nenhum' }})" aria-label="Voltar ao padrão"><i class="bi bi-arrow-counterclockwise"></i></button>
+                            <input type="hidden" data-setting="atalho.{{ id }}">
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+                {% if scope == 'editor' %}
+                <div class="mb-2">
+                    <div class="text-secondary small text-uppercase fw-semibold mb-2" style="letter-spacing: .04em;">Do sistema (fixos)</div>
+                    <div class="list-group">
+                        {% for keys, label in system_shortcuts %}
+                        <div class="list-group-item d-flex align-items-center gap-2">
+                            <span class="flex-grow-1 text-secondary">{{ label }}</span>
+                            <kbd>{{ keys }}</kbd>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
         <!-- INFO -->
         <div class="settings-section d-none" data-section="info">
             <h2 class="d-flex align-items-center gap-2"><i class="bi bi-info-circle"></i> Info</h2>
@@ -676,7 +773,76 @@
             else el.value = val;
         });
         syncSettingDeps();
+        renderShortcutRows();
+        renderFontLabel();
     }
+
+    // ── Atalhos ───────────────────────────────────────────────────────────
+    function renderShortcutRows() {
+        document.querySelectorAll('.shortcut-row').forEach(row => {
+            const val = row.querySelector('input[data-setting]').value;
+            const btn = row.querySelector('.shortcut-rec');
+            if (row.classList.contains('recording')) return;
+            btn.innerHTML = val ? val.split('+').map(k => `<kbd>${k === 'Escape' ? 'Esc' : k}</kbd>`).join('+')
+                                : '<span class="text-secondary small">sem atalho</span>';
+            row.querySelector('.shortcut-clear').classList.toggle('invisible', !val);
+            row.querySelector('.shortcut-reset').classList.toggle('invisible', val === row.dataset.default);
+        });
+    }
+    function setShortcut(row, combo) {
+        const input = row.querySelector('input[data-setting]');
+        const msg = row.querySelector('.shortcut-msg');
+        msg.textContent = '';
+        if (combo) {
+            // mesma combinação em outra ação do MESMO bloco não pode
+            const scope = row.closest('[data-shortcut-scope]');
+            const clash = [...scope.querySelectorAll('.shortcut-row')].find(r =>
+                r !== row && r.querySelector('input[data-setting]').value === combo);
+            if (clash) {
+                msg.textContent = `${combo} já é usado em "${clash.querySelector('span').firstChild.textContent.trim()}". Remova de lá primeiro.`;
+                return;
+            }
+        }
+        input.value = combo;
+        input.dispatchEvent(new Event('change'));
+        renderShortcutRows();
+    }
+    function stopRecording(row) {
+        row.classList.remove('recording');
+        window.__shortcutRecording = false;
+        document.removeEventListener('keydown', row._rec, true);
+        renderShortcutRows();
+    }
+    document.querySelectorAll('.shortcut-row').forEach(row => {
+        const btn = row.querySelector('.shortcut-rec');
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.shortcut-row.recording').forEach(stopRecording);
+            row.classList.add('recording');
+            window.__shortcutRecording = true;   // pausa os atalhos globais enquanto grava
+            row.querySelector('.shortcut-msg').textContent = '';
+            btn.innerHTML = '<span class="small">Pressione as teclas…</span>';
+            row._rec = (e) => {
+                e.preventDefault(); e.stopPropagation();
+                // "Sair do campo" aceita o Esc puro (lá o Esc grava; cancela
+                // clicando fora); nos demais o Esc cancela a gravação
+                const plainEsc = row.dataset.shortcutId === 'edicao.sair';
+                if (e.key === 'Escape' && !plainEsc) { stopRecording(row); return; }
+                const combo = Shortcuts.comboFromEvent(e);
+                if (!combo) return;   // só modificador: espera a tecla
+                const fkey = /^F\d{1,2}$/.test(combo.split('+').pop());
+                if (!combo.includes('Ctrl') && !combo.includes('Alt') && !fkey && !(plainEsc && combo === 'Escape')) {
+                    row.querySelector('.shortcut-msg').textContent = 'Use Ctrl ou Alt junto (ou uma tecla F1–F12).';
+                    return;
+                }
+                stopRecording(row);
+                setShortcut(row, combo);
+            };
+            document.addEventListener('keydown', row._rec, true);
+        });
+        btn.addEventListener('blur', () => { if (row.classList.contains('recording')) stopRecording(row); });
+        row.querySelector('.shortcut-clear').addEventListener('click', () => setShortcut(row, ''));
+        row.querySelector('.shortcut-reset').addEventListener('click', () => setShortcut(row, row.dataset.default));
+    });
 
     // Campo que depende de outro (data-depends-on="<chave checkbox>") fica
     // desabilitado, e a linha esmaecida, enquanto o outro estiver desligado
@@ -690,6 +856,23 @@
     }
     document.querySelectorAll('[data-setting]').forEach(el => el.addEventListener('change', syncSettingDeps));
 
+    // ── Multitarefa: fonte dos painéis em passos de 10% (70–150) ──────────
+    function renderFontLabel() {
+        document.getElementById('mtFonteLabel').textContent = `${document.getElementById('mtFonte').value || 100}%`;
+    }
+    function stepFont(delta) {
+        const input = document.getElementById('mtFonte');
+        const v = Math.max(70, Math.min(150, (parseInt(input.value, 10) || 100) + delta));
+        input.value = String(v);
+        renderFontLabel();
+        input.dispatchEvent(new Event('change'));
+    }
+    document.getElementById('mtFonteMenos').addEventListener('click', () => stepFont(-10));
+    document.getElementById('mtFontemais').addEventListener('click', () => stepFont(10));
+    document.getElementById('mtMax').addEventListener('change', (e) => {
+        e.target.value = String(Math.max(1, Math.min(4, parseInt(e.target.value, 10) || 2)));
+    });
+
     // ── Auto-save ─────────────────────────────────────────────────────────
     async function autoSave(el) {
         const data = collectSettings();
@@ -702,6 +885,7 @@
         window.__settings = updated;
         window.__applyTheme?.(updated);
         window.FocusClock?.refresh();   // duração/widget do Foco valem na hora
+        window.SidePanels?.refresh();   // Multitarefa vale na hora
         if (el) flashConfirm(el);
     }
     document.querySelectorAll('[data-setting]').forEach(el => {
