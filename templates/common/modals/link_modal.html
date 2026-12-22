@@ -256,7 +256,7 @@
             </div>
             <div class="list-group list-group-flush lm-list" data-lm-results="nota"></div>
             <div class="d-flex gap-2">
-                <input type="text" class="form-control form-control-sm" data-lm-newname="nota" placeholder="Nome da nova nota ou pasta" aria-label="Nome da nova nota ou pasta">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="nota" value="${esc(selfName())}" placeholder="Nome da nova nota ou pasta" aria-label="Nome da nova nota ou pasta">
                 <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-lm-create="note" title="Criar nota e vincular"><i class="bi bi-file-earmark-plus"></i> Nota</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-lm-create="folder" title="Criar pasta e vincular"><i class="bi bi-folder-plus"></i> Pasta</button>
             </div>`;
@@ -289,7 +289,7 @@
             <input type="search" class="form-control form-control-sm" data-lm-search="pasta" placeholder="${f ? 'Mover pra outra pasta…' : 'Colocar numa pasta…'}" aria-label="Buscar pasta">
             <div class="list-group list-group-flush lm-list" data-lm-results="pasta"></div>
             <div class="d-flex gap-2">
-                <input type="text" class="form-control form-control-sm" data-lm-newname="pasta" placeholder="Nome da nova pasta" aria-label="Nome da nova pasta">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="pasta" value="${esc(selfName())}" placeholder="Nome da nova pasta" aria-label="Nome da nova pasta">
                 <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="folder"><i class="bi bi-folder-plus"></i> Criar e mover</button>
             </div>`;
     }
@@ -311,7 +311,7 @@
             <input type="search" class="form-control form-control-sm" data-lm-search="notas" placeholder="Trazer nota pra esta pasta…" aria-label="Buscar nota">
             <div class="list-group list-group-flush lm-list" data-lm-results="notas"></div>
             <div class="d-flex gap-2">
-                <input type="text" class="form-control form-control-sm" data-lm-newname="notas" placeholder="Título da nova nota" aria-label="Título da nova nota">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="notas" value="${esc(selfName())}" placeholder="Título da nova nota" aria-label="Título da nova nota">
                 <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="note-in-folder"><i class="bi bi-file-earmark-plus"></i> Criar aqui</button>
             </div>`;
     }
@@ -346,7 +346,7 @@
             <div class="border border-dashed rounded p-2" style="border-style: dashed !important;">
                 <div class="small fw-semibold mb-2"><i class="bi bi-plus-lg"></i> Criar evento e vincular</div>
                 <div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));">
-                    <input type="text" class="form-control form-control-sm" data-lm-ev="name" placeholder="Nome" aria-label="Nome do evento" value="${owner && opts.title ? esc(opts.title) : ''}">
+                    <input type="text" class="form-control form-control-sm" data-lm-ev="name" placeholder="Nome" aria-label="Nome do evento" value="${esc(selfName())}">
                     <input type="date" class="form-control form-control-sm" data-lm-ev="date" aria-label="Data" value="${new Date().toISOString().slice(0, 10)}">
                     <input type="time" class="form-control form-control-sm" data-lm-ev="time" aria-label="Hora (opcional)">
                 </div>
@@ -393,7 +393,7 @@
             <input type="search" class="form-control form-control-sm" data-lm-search="tasklist" placeholder="Associar lista existente…" aria-label="Buscar lista">
             <div class="list-group list-group-flush lm-list" data-lm-results="tasklist"></div>
             <div class="d-flex gap-2">
-                <input type="text" class="form-control form-control-sm" data-lm-newname="tasklist" placeholder="Nome da nova lista" aria-label="Nome da nova lista" value="${K === 'card' && opts.title ? esc(opts.title) : ''}">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="tasklist" placeholder="Nome da nova lista" aria-label="Nome da nova lista" value="${esc(selfName())}">
                 <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="tasklist"><i class="bi bi-plus-lg"></i> Criar lista</button>
             </div>`}`;
     }
@@ -431,15 +431,12 @@
                 <option value="">Associar projeto existente…</option>
                 ${cache.projects.map(p => `<option value="${p.id}" ${d.p === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
             </select>
-            ${proj && targets.includes('card') ? `<select class="form-select form-select-sm" data-lm-colsel aria-label="Coluna">
-                <option value="">Coluna…</option>
-                ${proj.columns.map(c => `<option value="${c.id}" ${d.col === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            ${proj ? `<select class="form-select form-select-sm" data-lm-colsel aria-label="Onde vincular">
+                <option value="">Vincular a…</option>
+                ${targets.includes('project') ? `<option value="self" ${K === 'event' && proj.deadline ? 'disabled' : ''}>Projeto${K === 'event' ? ' (prazo)' : ''}${K === 'event' && proj.deadline ? ': já tem prazo' : ''}</option>` : ''}
+                ${targets.includes('card') ? proj.columns.map(c => `<option value="${c.id}" ${d.col === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('') : ''}
             </select>` : ''}
         </div>`;
-        if (proj && targets.includes('project')) {
-            const blocked = K === 'event' && proj.deadline ? ' disabled title="O projeto já tem prazo"' : '';
-            picker += `<button type="button" class="btn btn-sm btn-outline-secondary" data-lm-projself${blocked}><i class="bi bi-kanban"></i> Vincular ao projeto <strong>${esc(proj.name)}</strong> em si${K === 'event' ? ' (prazo do projeto)' : ''}</button>`;
-        }
         if (proj && d.col && targets.includes('card')) {
             const col = proj.columns.find(c => c.id === d.col);
             picker += `<div class="small text-muted">Cards em "${esc(col.name)}":</div>
@@ -456,7 +453,7 @@
         }
         return `${rows}${picker}
             <div class="d-flex gap-2">
-                <input type="text" class="form-control form-control-sm" data-lm-newname="projeto" placeholder="Nome do novo projeto" aria-label="Nome do novo projeto">
+                <input type="text" class="form-control form-control-sm" data-lm-newname="projeto" value="${esc(selfName())}" placeholder="Nome do novo projeto" aria-label="Nome do novo projeto">
                 <button type="button" class="btn btn-sm btn-accent flex-shrink-0" data-lm-create="project"><i class="bi bi-plus-lg"></i> Criar projeto</button>
             </div>`;
     }
@@ -467,6 +464,11 @@
     // ── Eventos de interface ────────────────────────────────────────
     const parseRef = (s) => { const [kind, id] = s.split(':'); return ref(kind, Number(id)); };
     const nameOf = (key) => (bodyEl.querySelector(`[data-lm-newname="${key}"]`)?.value || '').trim();
+    // Tudo que nasce aqui herda o visual de quem abriu o modal (nos dois
+    // sentidos: nota cria lista, lista cria nota...). O nome vem preenchido
+    // no campo (dá pra trocar antes de criar); cor e ícone vão junto.
+    const selfName = () => (D && D.self && D.self.name) || opts.title || '';
+    const inherit = () => ({ color: (D && D.self && D.self.color) || null, icon: (D && D.self && D.self.icon) || null });
 
     function paintResults(box, key) {
         const q = (bodyEl.querySelector(`[data-lm-search="${key}"]`)?.value || '').trim().toLowerCase();
@@ -503,29 +505,29 @@
                 const key = K === 'note' ? 'pasta' : 'nota';
                 const name = nameOf(key) || (what === 'folder' ? 'Nova pasta' : 'Nova nota');
                 const created = what === 'folder'
-                    ? await api('POST', '/api/note-folders', { name })
-                    : await api('POST', '/api/notes', { title: name });
+                    ? await api('POST', '/api/note-folders', { name, ...inherit() })
+                    : await api('POST', '/api/notes', { title: name, ...inherit() });
                 await api('POST', '/api/links', { a: self(), b: ref(what, created.id) });
             } else if (what === 'note-in-folder') {
-                await api('POST', '/api/notes', { title: nameOf('notas') || 'Nova nota', folder_id: ID });
+                await api('POST', '/api/notes', { title: nameOf('notas') || 'Nova nota', folder_id: ID, ...inherit() });
             } else if (what === 'event') {
                 const get = (k) => bodyEl.querySelector(`[data-lm-ev="${k}"]`).value;
-                const body = { name: get('name').trim() || 'Novo evento', date_start: get('date') };
+                const body = { name: get('name').trim() || 'Novo evento', date_start: get('date'), ...inherit() };
                 if (get('time')) body.time_start = get('time');
                 const ev = await api('POST', '/api/events', body);
                 await api('POST', '/api/links', { a: self(), b: ref('event', ev.id) });
             } else if (what === 'tasklist') {
-                const tl = await api('POST', '/api/tasklists', { name: nameOf('tasklist') || 'Nova lista' });
+                const tl = await api('POST', '/api/tasklists', { name: nameOf('tasklist') || 'Nova lista', ...inherit() });
                 await api('POST', '/api/links', { a: self(), b: ref('tasklist', tl.id) });
                 activeTl = tl.id;
             } else if (what === 'project') {
-                const p = await api('POST', '/api/projects', { name: nameOf('projeto') || 'Novo projeto' });
+                const p = await api('POST', '/api/projects', { name: nameOf('projeto') || 'Novo projeto', ...inherit() });
                 if (ENTITY[K].proj.includes('project')) {
                     await api('POST', '/api/links', { a: self(), b: ref('project', p.id) });
                 } else {
                     // lista entra no board como card na 1ª coluna
                     const detail = await api('GET', `/api/projects/${p.id}`);
-                    const card = await api('POST', `/api/columns/${detail.columns[0].id}/cards`, { name: opts.title || 'Novo card' });
+                    const card = await api('POST', `/api/columns/${detail.columns[0].id}/cards`, { name: selfName() || 'Novo card' });
                     await api('POST', '/api/links', { a: self(), b: ref('card', card.id) });
                 }
             }
@@ -551,13 +553,16 @@
             render();
         });
         const colSel = bodyEl.querySelector('[data-lm-colsel]');
-        if (colSel) colSel.addEventListener('change', () => { projDraft.col = colSel.value ? Number(colSel.value) : null; render(); });
-        bodyEl.querySelector('[data-lm-projself]')?.addEventListener('click', () => { const p = projDraft.p; projDraft = null; link(ref('project', p)); });
+        if (colSel) colSel.addEventListener('change', () => {
+            // 1º item: o projeto em si (vincula na hora); os demais: colunas → cards
+            if (colSel.value === 'self') { const p = projDraft.p; projDraft = null; link(ref('project', p)); return; }
+            projDraft.col = colSel.value ? Number(colSel.value) : null; render();
+        });
         bodyEl.querySelectorAll('[data-lm-pickcard]').forEach(b => b.addEventListener('click', () => { projDraft = null; link(ref('card', Number(b.dataset.lmPickcard))); }));
         bodyEl.querySelector('[data-lm-newcard]')?.addEventListener('click', () => {
             const col = projDraft.col; projDraft = null;
             mutate(async () => {
-                const card = await api('POST', `/api/columns/${col}/cards`, { name: K === 'tasklist' && opts.title ? opts.title : 'Novo card' });
+                const card = await api('POST', `/api/columns/${col}/cards`, { name: selfName() || 'Novo card' });
                 await api('POST', '/api/links', { a: self(), b: ref('card', card.id) });
             });
         });

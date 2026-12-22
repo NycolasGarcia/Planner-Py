@@ -51,6 +51,24 @@
                    coberto fique preso num ring/tint que não seja o accent. */
                 accent-color: var(--app-accent);
             }
+            /* Grifo (seleção de texto) nos editores de nota: sempre o tom
+               claro do accent (o bg-subtle do tema claro = 20% da cor sobre
+               branco) com letra preta, nos dois temas. O bg-subtle do tema
+               escuro deixava o texto claro ilegível. Vale pra todo EasyMDE
+               (Notas, painel do board e Multitarefa). .CodeMirror-selectedtext
+               vem do styleSelectedText (desktop); ::selection cobre o
+               contenteditable (mobile) e a prévia. O "html" na frente é pra
+               ganhar do easymde.min.css (carregado depois, com a mesma
+               especificidade no estado focado). */
+            :root { --app-select-bg: color-mix(in srgb, var(--app-accent) 20%, white); }
+            html .EasyMDEContainer .CodeMirror .CodeMirror-selected,
+            html .EasyMDEContainer .CodeMirror-focused .CodeMirror-selected { background: var(--app-select-bg); }
+            html .EasyMDEContainer .CodeMirror .CodeMirror-selectedtext { color: #000; }
+            html .EasyMDEContainer .CodeMirror-line::selection,
+            html .EasyMDEContainer .CodeMirror-line > span::selection,
+            html .EasyMDEContainer .CodeMirror-line > span > span::selection,
+            html .EasyMDEContainer .editor-preview ::selection,
+            html .EasyMDEContainer .editor-preview-side ::selection { background: var(--app-select-bg); color: #000; }
             .text-accent { color: rgba(var(--app-accent-rgb), 1) !important; }
             .bg-accent { background-color: rgba(var(--app-accent-rgb), 1) !important; color: var(--app-accent-contrast); }
             .bg-accent-subtle { background-color: var(--app-accent-bg-subtle) !important; }
@@ -167,6 +185,9 @@
            em rem acompanha. Aplicado já no <head> pra não piscar. #}
         {% set _zoom = settings_dict.get('customizacao.zoom')|int(100) %}
         <style>html { font-size: {{ [[_zoom, 50]|max, 200]|min }}%; }</style>
+        {# Antes de qualquer script de página: troca o matchMedia de largura
+           (modo estreito da Multitarefa, ver o arquivo). #}
+        <script src="{{ url_for('static', filename='js/narrow_mode.js') }}"></script>
         {% block head %}{% endblock %}
     </head>
     <body class="d-flex flex-column vh-100">

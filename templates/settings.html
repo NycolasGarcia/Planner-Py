@@ -239,6 +239,19 @@
                     </select>
                 </div>
 
+                <!-- Zoom: o mesmo valor do Ctrl +/- (shortcuts.js grava direto;
+                     aqui o campo só reflete e aplica na hora). Fora do
+                     data-setting de propósito: quem salva é o Shortcuts.setZoom. -->
+                <div class="col-md-6">
+                    <label class="form-label" for="zoomPct">Zoom padrão</label>
+                    <div class="input-group" style="max-width: 14rem;">
+                        <input type="number" class="form-control text-center" id="zoomPct" min="50" max="200" step="1" inputmode="numeric">
+                        <span class="input-group-text">%</span>
+                        <button type="button" class="btn btn-outline-secondary" id="zoomReset" title="Voltar pra 100%"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    </div>
+                    <small class="text-secondary">100 é o tamanho normal (50 a 200). Ctrl + / Ctrl − mudam este valor.</small>
+                </div>
+
             </div>
         </div>
 
@@ -855,6 +868,14 @@
         });
     }
     document.querySelectorAll('[data-setting]').forEach(el => el.addEventListener('change', syncSettingDeps));
+
+    // ── Zoom padrão (o mesmo do Ctrl +/-) ─────────────────────────────────
+    const zoomInput = document.getElementById('zoomPct');
+    const renderZoom = () => { zoomInput.value = (window.__settings || {})['customizacao.zoom'] || '100'; };
+    renderZoom();
+    document.addEventListener('zoom:changed', renderZoom);
+    zoomInput.addEventListener('change', () => { Shortcuts.setZoom(parseInt(zoomInput.value, 10)); renderZoom(); });
+    document.getElementById('zoomReset').addEventListener('click', () => Shortcuts.setZoom(100));
 
     // ── Multitarefa: fonte dos painéis em passos de 10% (70–150) ──────────
     function renderFontLabel() {

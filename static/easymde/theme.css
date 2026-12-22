@@ -180,12 +180,7 @@
     border-left-color: var(--bs-body-color);
 }
 
-#noteEditorWrap .CodeMirror-selected,
-#noteEditorWrap .CodeMirror-line::selection,
-#noteEditorWrap .CodeMirror-line > span::selection,
-#noteEditorWrap .CodeMirror-line > span > span::selection {
-    background: var(--app-accent-bg-subtle);
-}
+/* Grifo (seleção): regra única em base.html (--app-select-bg). */
 
 /* Preview não tinha NENHUMA regra de ::selection própria (caía no default
    do navegador, quase invisível em fundo escuro) — e nenhum CSS do app seta
@@ -198,11 +193,6 @@
     -webkit-user-select: text;
     user-select: text;
 }
-#noteEditorWrap .editor-preview ::selection,
-#noteEditorWrap .editor-preview-side ::selection {
-    background: var(--app-accent-bg-subtle);
-}
-
 #noteEditorWrap .editor-preview pre,
 #noteEditorWrap .editor-preview-side pre {
     background: var(--bs-tertiary-bg);

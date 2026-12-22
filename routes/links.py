@@ -129,8 +129,21 @@ def _cards_alive(db, where):
 
 # ---------- Leitura: todas as seções de um objeto ----------
 
+def _self_visual(db, kind, obj):
+    # O que algo criado pelo modal herda deste objeto (nome, cor, ícone).
+    # Card não tem visual próprio: usa o da lista vinculada ou a cor da coluna.
+    if kind == 'card':
+        tl = db.get(TaskList, obj.tasklist_id) if obj.tasklist_id else None
+        if tl:
+            return {'name': tl.name, 'color': tl.color, 'icon': tl.icon}
+        column = db.get(Column, obj.column_id)
+        return {'name': obj.name, 'color': column.color if column else None, 'icon': None}
+    name = obj.title if kind == 'note' else obj.name
+    return {'name': name, 'color': obj.color, 'icon': obj.icon}
+
+
 def links_of(db, kind, obj):
-    data = {'kind': kind, 'id': obj.id}
+    data = {'kind': kind, 'id': obj.id, 'self': _self_visual(db, kind, obj)}
 
     if kind in ('note', 'folder'):
         col_note = 'notes_id' if kind == 'note' else 'note_folder_id'
@@ -202,6 +215,16 @@ def _note_target(kind, obj, db):
     if kind == 'card' and obj.tasklist_id:
         return db.get(TaskList, obj.tasklist_id)
     return obj
+
+
+def _set_note_slot(target, note_kind, note_id):
+    # slot único: nota OU pasta (nunca as duas)
+    if note_kind == 'note':
+        target.notes_id, target.note_folder_id = note_id, None
+    elif note_kind == 'folder':
+        target.notes_id, target.note_folder_id = None, note_id
+    else:
+        target.notes_id, target.note_folder_id = None, None
 
 
 def _set_prazo(db, owner_kind, owner, event):

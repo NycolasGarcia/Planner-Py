@@ -45,8 +45,9 @@
     /* Nota: EasyMDE ocupa o resto da altura */
     .side-panel .sp-editor { flex: 1; min-height: 10em; display: flex; flex-direction: column; }
     .side-panel .sp-editor .EasyMDEContainer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-    .side-panel .sp-editor .editor-toolbar { padding: .15em; display: flex; flex-wrap: wrap; border-color: var(--bs-border-color); }
-    .side-panel .sp-editor .editor-toolbar button { width: 1.9em; height: 1.9em; color: var(--bs-body-color); border: 0; }
+    .side-panel .sp-editor .editor-toolbar { padding: .1em; display: flex; flex-wrap: wrap; border-color: var(--bs-border-color); font-size: .88em; }
+    .side-panel .sp-editor .editor-toolbar button { width: 1.7em; height: 1.7em; min-width: 0; color: var(--bs-body-color); border: 0; }
+    .side-panel .sp-editor .editor-toolbar i.separator { margin: 0 .15em; }
     .side-panel .sp-editor .editor-toolbar button.active, .side-panel .sp-editor .editor-toolbar button:hover { background: var(--bs-tertiary-bg); }
     .side-panel .sp-editor .editor-toolbar i.separator { border-color: var(--bs-border-color); }
     .side-panel .sp-editor .CodeMirror {
@@ -203,6 +204,14 @@
                     <span class="input-group-text">Dura</span>
                     <input type="number" class="form-control" min="2" value="2" data-ev="duration_days">
                     <span class="input-group-text">dias</span>
+                </div>
+                <div>
+                    <div class="d-flex justify-content-between align-items-baseline">
+                        <label class="fw-semibold small" for="spEvDesc">Descrição</label>
+                        <small class="text-secondary sp-ev-desc-count">0/200</small>
+                    </div>
+                    <textarea class="form-control form-control-sm" id="spEvDesc" rows="2" maxlength="200"
+                              placeholder="Opcional" data-ev="description" style="resize: vertical;"></textarea>
                 </div>
             </div>
         </div>

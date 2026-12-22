@@ -207,6 +207,16 @@
                 <input type="number" class="form-control form-control-sm" id="eventDurationDays" min="2" value="2">
             </div>
 
+            <!-- Descrição curta (até 200 caracteres, mesmo limite do back) -->
+            <div class="mb-2">
+                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                    <label class="fw-semibold small" for="eventDescription">Descrição</label>
+                    <small class="text-secondary" id="eventDescriptionCount">0/200</small>
+                </div>
+                <textarea class="form-control form-control-sm" id="eventDescription" rows="3" maxlength="200"
+                          placeholder="Opcional" style="resize: vertical;"></textarea>
+            </div>
+
             <div class="mt-auto pt-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary w-100" id="eventCancelBtn">Cancelar</button>
             </div>
@@ -444,6 +454,11 @@
     const durationToggle   = document.getElementById('eventDurationToggle');
     const durationFields   = document.getElementById('eventDurationFields');
     const durationDays     = document.getElementById('eventDurationDays');
+    const eventDescription = document.getElementById('eventDescription');
+    const syncDescriptionCount = () => {
+        document.getElementById('eventDescriptionCount').textContent = `${eventDescription.value.length}/200`;
+    };
+    eventDescription.addEventListener('input', syncDescriptionCount);
 
     const TYPE_FIELDS = {
         weekdays: 'eventFieldsWeekdays',
@@ -557,6 +572,8 @@
         durationToggle.checked = false;
         durationFields.classList.add('d-none');
         durationDays.value = '2';
+        eventDescription.value = '';
+        syncDescriptionCount();
         syncRecurrenceEndField();
         syncRecurrenceTypeFields();
         applyRecurrenceLocks();
@@ -593,6 +610,8 @@
         durationToggle.checked = !!(event.duration_days && event.duration_days > 1);
         durationFields.classList.toggle('d-none', !durationToggle.checked);
         durationDays.value = event.duration_days || 2;
+        eventDescription.value = event.description || '';
+        syncDescriptionCount();
         syncRecurrenceEndField();
         syncRecurrenceTypeFields();
         applyRecurrenceLocks();
@@ -634,6 +653,7 @@
             time_start: document.getElementById('eventTimeStart').value || null,
             time_end:   document.getElementById('eventTimeEnd').value || null,
             duration_days: durationToggle.checked ? (parseInt(durationDays.value) || null) : null,
+            description: eventDescription.value.trim() || null,
             recurrence_enabled:  recurrenceToggle.checked,
             recurrence_type:     recurrenceToggle.checked ? recurrenceType.value : null,
             recurrence_end:      recurrenceToggle.checked ? (recurrenceEnd.value || null) : null,
@@ -922,7 +942,7 @@
         'eventNameInput', 'eventColorValue', 'eventIconValue',
         'eventDateStart', 'eventTimeStart', 'eventTimeEnd',
         'eventRecurrenceToggle', 'eventRecurrenceType', 'eventInterval', 'eventRecurrenceEnd',
-        'eventDurationToggle', 'eventDurationDays',
+        'eventDurationToggle', 'eventDurationDays', 'eventDescription',
     ];
     for (let i = 0; i < 7; i++) AUTOSAVE_FIELDS.push(`eventWeekday${i}`);
     for (let d = 1; d <= 31; d++) AUTOSAVE_FIELDS.push(`eventMonthday${d}`);

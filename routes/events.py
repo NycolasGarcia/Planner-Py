@@ -51,6 +51,7 @@ def _serialize(event, db=None):
         'time_start':           event.time_start.isoformat() if event.time_start else None,
         'time_end':             event.time_end.isoformat() if event.time_end else None,
         'duration_days':        event.duration_days,
+        'description':          event.description,
         'recurrence_enabled':   event.recurrence_enabled,
         'recurrence_type':      event.recurrence_type,
         'recurrence_end':       event.recurrence_end.isoformat() if event.recurrence_end else None,
@@ -251,6 +252,9 @@ def _apply_fields(event, data):
         event.time_end = _parse_time(data['time_end'])
     if 'duration_days' in data:
         event.duration_days = int(data['duration_days']) if data['duration_days'] else None
+    if 'description' in data:
+        desc = (data['description'] or '').strip()
+        event.description = desc[:Event.DESCRIPTION_MAX] or None
     if 'recurrence_enabled' in data:
         event.recurrence_enabled = bool(data['recurrence_enabled'])
     if 'recurrence_type' in data:

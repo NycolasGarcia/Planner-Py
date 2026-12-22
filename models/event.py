@@ -7,6 +7,7 @@ from db.base import Base
 
 class Event(Base):
     __tablename__ = "events"
+    DESCRIPTION_MAX = 200
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
@@ -25,6 +26,10 @@ class Event(Base):
     # (time_start/time_end) se repete IGUAL em cada um desses dias (faixa
     # diária, não um bloco contínuo sem interrupção entre os dias).
     duration_days = Column(Integer, nullable=True)
+
+    # Descrição curta (até DESCRIPTION_MAX caracteres), mostrada logo abaixo
+    # da Duração no form. NULL = sem descrição.
+    description = Column(String, nullable=True)
 
     recurrence_enabled = Column(Boolean, default=False, nullable=False)
     recurrence_type = Column(String, nullable=True)       # "interval" | "weekdays" | "monthday" | "yearday"

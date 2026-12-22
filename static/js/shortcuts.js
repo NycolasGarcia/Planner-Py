@@ -70,9 +70,10 @@
 
     // ---------- zoom (tamanho da fonte raiz: tudo em rem acompanha) ----------
     function setZoom(pct) {
-        pct = Math.max(50, Math.min(200, Math.round(pct / 10) * 10));
+        pct = Math.max(50, Math.min(200, Math.round(pct) || 100));   // inteiro livre; Ctrl +/- anda de 10 em 10
         document.documentElement.style.fontSize = `${pct}%`;
         settings()['customizacao.zoom'] = String(pct);
+        document.dispatchEvent(new CustomEvent('zoom:changed', { detail: pct }));
         clearTimeout(setZoom.t);
         setZoom.t = setTimeout(() => fetch('/api/settings', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },

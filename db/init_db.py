@@ -365,6 +365,8 @@ def _run_migrations():
         _migrate_events_monthday_to_monthdays(conn)
         _add_column_if_missing(conn, "events", "duration_days",
                                 "duration_days INTEGER")
+        _add_column_if_missing(conn, "events", "description",
+                                "description VARCHAR")
         _migrate_events_drop_task_id(conn)
         _reset_task_project_schema(conn)
         _migrate_tasks_drop_own_visuals(conn)

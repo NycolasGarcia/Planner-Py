@@ -22,7 +22,10 @@
     const S = () => window.__settings || {};
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const enabled = () => S()['multitarefa.ativo'] !== 'false';
-    const maxPanels = () => clamp(parseInt(S()['multitarefa.max_paineis'], 10) || 2, 1, 4);
+    // Retrato (celular em pé, janela mais alta que larga): um painel por vez;
+    // vários só na orientação de desktop.
+    const maxPanels = () => (window.matchMedia('(orientation: portrait)').matches
+        ? 1 : clamp(parseInt(S()['multitarefa.max_paineis'], 10) || 2, 1, 4));
     const push = () => S()['multitarefa.empurrar'] !== 'false';
     const fontPct = () => clamp(parseInt(S()['multitarefa.fonte'], 10) || 100, 70, 150);
 
@@ -351,6 +354,7 @@
             time_start: f('time_start').value || null,
             time_end: f('time_end').value || null,
             duration_days: dur.checked ? (parseInt(f('duration_days').value, 10) || null) : null,
+            description: f('description').value.trim() || null,
             recurrence_enabled: rec.checked,
             recurrence_type: rec.checked ? type.value : null,
             recurrence_end: rec.checked ? (f('recurrence_end').value || null) : null,
@@ -380,8 +384,13 @@
             ctrl.el.querySelectorAll('[data-md]').forEach(c => { c.checked = (e.recurrence_monthdays || []).includes(+c.dataset.md); });
             dur.checked = !!(e.duration_days && e.duration_days > 1);
             f('duration_days').value = e.duration_days || 2;
+            f('description').value = e.description || '';
+            ctrl.$('.sp-ev-desc-count').textContent = `${f('description').value.length}/200`;
             evSync(ctrl);
         },
+    });
+    eventPanel.el.querySelector('[data-ev="description"]').addEventListener('input', (e) => {
+        eventPanel.$('.sp-ev-desc-count').textContent = `${e.target.value.length}/200`;
     });
     // qualquer campo do form salva sozinho (igual à aba Eventos)
     eventPanel.el.querySelector('.sp-content').addEventListener('change', async (e) => {
@@ -620,7 +629,7 @@
         const main = document.querySelector('main');
         document.documentElement.style.setProperty('--sp-font', `${fontPct() / 100}rem`);
         if (main) { main.style.removeProperty('padding-right'); main.style.removeProperty('padding-bottom'); }
-        if (!n || !main) return;
+        if (!n || !main) { window.NarrowMode?.set(null); return; }
         const vw = window.innerWidth, vh = window.innerHeight;
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
         const mr = main.getBoundingClientRect();
@@ -640,11 +649,13 @@
                 s.setProperty('--sp-top', `${zoneTop + (n - 1 - slot) * h}px`);
             });
             if (push()) main.style.setProperty('padding-bottom', `${vh - zoneTop + rem}px`, 'important');
+            window.NarrowMode?.set(null);
         } else {
             const left = Math.max(0, mr.left);
-            const base = clamp(0.30 * vw, 22 * rem, 34 * rem);
+            // cada painel ~1/4 da janela: 2 painéis = metade da tela
+            const base = Math.max(16 * rem, vw / 4);
             const avail = vw - left - (push() ? 20 * rem : 0);
-            let w = Math.max(17 * rem, Math.min(base, avail / n));
+            let w = Math.max(16 * rem, Math.min(base, avail / n));
             if (w * n > vw - left) w = (vw - left) / n;
             order.forEach((k, slot) => {
                 const s = CTRL[k].el.style;
@@ -655,6 +666,9 @@
                 s.setProperty('--sp-top', `${top}px`);
             });
             if (push()) main.style.setProperty('padding-right', `${n * w + rem}px`, 'important');
+            // a tela de trás passa a responder pela largura que sobrou pra ela
+            // (2 painéis = layout mobile), ver narrow_mode.js
+            window.NarrowMode?.set(push() ? mr.width - n * w - rem : null);
         }
     }
 
@@ -727,7 +741,10 @@
 
     let rt = null;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 60); });
-    portraitMq.addEventListener('change', layout);
+    portraitMq.addEventListener('change', async () => {
+        while (open.length > maxPanels()) await Panels.close(open[0]);
+        layout();
+    });
 
     // reabre o que estava aberto antes de trocar de aba
     window.addEventListener('load', async () => {

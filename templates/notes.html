@@ -22,7 +22,7 @@
        caber o texto): min-height 0 + overflow hidden mantém o quadrado. */
     .folder-notes-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
         gap: .75rem;
     }
     .folder-note-card, .folder-note-new {
@@ -43,6 +43,7 @@
         cursor: grab;
         transition: transform .12s ease, box-shadow .12s ease;
     }
+    .folder-note-card > :not(.folder-note-open) { flex-shrink: 0; }
     .folder-note-card:hover { transform: translateY(-.1rem); box-shadow: 0 .4rem 1rem rgba(0, 0, 0, .25); }
     .folder-note-card.sortable-chosen { cursor: grabbing; }
     .folder-note-card.sortable-ghost { opacity: .35; }
@@ -56,8 +57,16 @@
         min-height: 0;
     }
     .folder-note-open:focus-visible { outline: .15rem solid var(--app-accent); outline-offset: .15rem; border-radius: .25rem; }
-    .folder-note-title { font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    .folder-note-preview { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+    /* Título nunca encolhe (antes os dois encolhiam juntos e a prévia
+       subia por cima do título); a prévia fica com o que sobrar e some
+       num fade embaixo, em vez de cortar a linha no meio. */
+    .folder-note-title { flex: 0 0 auto; font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .folder-note-preview {
+        flex: 1 1 auto; min-height: 0; overflow: hidden;
+        font-size: .8rem; line-height: 1.35; color: var(--bs-secondary-color);
+        -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+        mask-image: linear-gradient(to bottom, #000 70%, transparent);
+    }
     .folder-note-actions { display: flex; gap: .25rem; }
     .folder-note-actions .btn { padding: .1rem .35rem; line-height: 1.2; }
     .folder-note-new {
@@ -1614,7 +1623,7 @@
                 method:  'POST',
                 headers: { 'Content-Type': 'application/json' },
                 // solto com a Visão de pasta aberta = já entra nessa pasta
-                body:    JSON.stringify({ title, text, folder_id: viewFolderId }),
+                body:    JSON.stringify({ title, text, folder_id: viewFolderId, ...folderLook(viewFolderId) }),
             });
             if (res.ok) {
                 const note = await res.json();
@@ -1745,11 +1754,18 @@
         if (viewFolderId === id) renderFolderView();
     }
 
+    // Nota criada dentro de uma pasta herda cor e ícone dela (mesma regra
+    // do modal de vínculo: o que nasce de um objeto herda o visual dele)
+    function folderLook(folderId) {
+        const f = allFolders.find(x => x.id === folderId);
+        return f ? { color: f.color || null, icon: f.icon || null } : {};
+    }
+
     async function createNoteInFolder(folderId) {
         await saveIfDirty();
         const note = await fetch('/api/notes', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: 'Nova nota', folder_id: folderId }),
+            body: JSON.stringify({ title: 'Nova nota', folder_id: folderId, ...folderLook(folderId) }),
         }).then(r => r.json());
         expandedFolderIds.add(folderId);
         await loadNotes();

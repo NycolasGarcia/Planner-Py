@@ -9,6 +9,27 @@
     const combo = (id) => ((window.__settings || {})[`atalho.editor.${id}`] || '').trim();
     const tip = (label, id) => combo(id) ? `${label} (${combo(id)})` : label;
 
+    // Entrar no preview só cobre o textarea: o CodeMirror seguia com foco e
+    // seleção (o grifo ficava, as teclas iam pro texto escondido e os atalhos
+    // globais continuavam desligados). Ao entrar, recolhe a seleção e tira o
+    // foco; o 2º blur adiado é porque o CodeMirror devolve o foco depois do
+    // handler de tecla (mesmo caso do Esc em shortcuts.js). Ao sair, volta o foco.
+    const togglePreview = async (editor, beforeToggle) => {
+        await beforeToggle();
+        // o EasyMDE liga a classe do preview num setTimeout: lido depois do
+        // toggle, isPreviewActive() ainda diz o estado antigo. Decide antes.
+        const entering = !editor.isPreviewActive();
+        EasyMDE.togglePreview(editor);
+        const cm = editor.codemirror;
+        if (entering) {
+            cm.setCursor(cm.getCursor('head'));
+            const off = () => cm.getInputField().blur();
+            off(); setTimeout(off, 0);
+        } else {
+            cm.focus();
+        }
+    };
+
     // beforeToggle: salva o texto antes de trocar edição ↔ preview/lado a lado.
     window.noteEditorToolbar = function (opts) {
         const beforeToggle = (opts && opts.beforeToggle) || (async () => {});
@@ -31,7 +52,7 @@
             b('tabela', 'Tabela', { name: 'table', action: EasyMDE.drawTable, className: 'bi bi-table', noMobile: true }),
             b('linha', 'Linha horizontal', { name: 'horizontal-rule', action: EasyMDE.drawHorizontalRule, className: 'bi bi-dash-lg' }),
             '|',
-            b('preview', 'Preview', { name: 'preview', action: async (editor) => { await beforeToggle(); EasyMDE.togglePreview(editor); }, className: 'bi bi-eye', noDisable: true }),
+            b('preview', 'Preview', { name: 'preview', action: (editor) => togglePreview(editor, beforeToggle), className: 'bi bi-eye', noDisable: true }),
             b('lado_a_lado', 'Lado a lado', { name: 'side-by-side', action: async (editor) => { await beforeToggle(); EasyMDE.toggleSideBySide(editor); }, className: 'bi bi-layout-split', noDisable: true, noMobile: true }),
             b('tela_cheia', 'Tela cheia', { name: 'fullscreen', action: EasyMDE.toggleFullScreen, className: 'bi bi-arrows-fullscreen', noDisable: true }),
         ];
