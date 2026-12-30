@@ -1,8 +1,8 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date
 from sqlalchemy.orm import relationship
-from datetime import datetime
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class Task(Base):
@@ -21,8 +21,8 @@ class Task(Base):
 
     order = Column(Integer, nullable=False)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=True)
 
     # Data em que foi marcada (None = aberta). Lista comum: presença = feito.
     # Lista com prazo recorrente: só vale se for da ocorrência vigente em

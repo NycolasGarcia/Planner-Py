@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from flask import Blueprint, render_template, request, jsonify
 from sqlalchemy import select, func
@@ -20,6 +20,7 @@ from routes.tasks import (
 )
 from routes.common import get_or_404, json_body
 from routes.settings import get_int, trash_retention_days
+from db.clock import utc_now
 
 projects_bp = Blueprint('projects', __name__)
 
@@ -327,7 +328,7 @@ def _purge_expired_project_trash(db):
     retention = _project_trash_retention_days(db)
     query = select(Project).where(Project.deleted_at.isnot(None))
     if retention is not None:
-        cutoff = datetime.utcnow() - timedelta(days=retention)
+        cutoff = utc_now() - timedelta(days=retention)
         query = query.where(Project.deleted_at < cutoff)
     rows = db.execute(query).scalars().all()
     for project in rows:
@@ -350,7 +351,7 @@ def _trash_or_delete_project(db, project, retention):
         db.delete(project)
     else:
         _delete_owned_event(db, project)
-        project.deleted_at = datetime.utcnow()
+        project.deleted_at = utc_now()
 
 
 # ---------- Projects ----------

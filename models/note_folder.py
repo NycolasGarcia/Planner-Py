@@ -1,7 +1,8 @@
 from sqlalchemy import Column, Integer, String, Boolean, DateTime
-from datetime import datetime
+
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class NoteFolder(Base):
@@ -22,4 +23,4 @@ class NoteFolder(Base):
     # usuário e escondida do seletor "mover para pasta" (só chega lá via delete).
     is_system = Column(Boolean, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)

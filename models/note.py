@@ -1,8 +1,8 @@
 from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Date, ForeignKey
 from sqlalchemy.orm import relationship
-from datetime import datetime
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class Note(Base):
@@ -22,8 +22,8 @@ class Note(Base):
 
     folder_id = Column(Integer, ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=True)
 
     # Preenchido quando a nota vai pra Lixeira (pasta de sistema) — controla
     # a contagem de retenção antes da exclusão permanente automática.

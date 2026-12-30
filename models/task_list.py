@@ -1,8 +1,8 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Text, Boolean, DateTime
 from sqlalchemy.orm import relationship
-from datetime import datetime
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class TaskList(Base):
@@ -20,8 +20,8 @@ class TaskList(Base):
 
     order = Column(Integer, nullable=False)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=True)
 
     # Preenchido quando a lista vai pra Lixeira — controla a retenção antes
     # da exclusão permanente automática (mesmo esquema de Note.deleted_at).

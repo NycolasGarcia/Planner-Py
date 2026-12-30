@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from flask import Blueprint, render_template, request, jsonify, redirect
 from sqlalchemy import select, func
@@ -17,6 +17,7 @@ from models.project import Project
 from services.recurrence import RECURRENCE_FIELDS, apply_recurrence, enforce_anchor, occurrence_ends
 from routes.common import get_or_404, json_body, parse_date
 from routes.settings import trash_retention_days
+from db.clock import utc_now
 
 tasks_bp = Blueprint('tasks', __name__)
 
@@ -296,7 +297,7 @@ def _apply_tasklist_fields(db, tl, data):
             tl.note_folder_id = None
     if 'deadline' in data:
         _apply_deadline(db, tl, data['deadline'])
-    tl.updated_at = datetime.utcnow()
+    tl.updated_at = utc_now()
 
 
 def _apply_task_fields(db, task, data):
@@ -307,7 +308,7 @@ def _apply_task_fields(db, task, data):
         if not name:
             raise ValueError('name is required')
         task.name = name
-    task.updated_at = datetime.utcnow()
+    task.updated_at = utc_now()
 
 
 def _prefetch(db, model, ids):
@@ -340,7 +341,7 @@ def _purge_expired_tasklist_trash(db):
     retention = _tl_trash_retention_days(db)
     query = select(TaskList).where(TaskList.deleted_at.isnot(None))
     if retention is not None:
-        cutoff = datetime.utcnow() - timedelta(days=retention)
+        cutoff = utc_now() - timedelta(days=retention)
         query = query.where(TaskList.deleted_at < cutoff)
     rows = db.execute(query).scalars().all()
     for tl in rows:
@@ -362,7 +363,7 @@ def _trash_or_delete_tasklist(db, tl, retention):
         db.delete(tl)
     else:
         _delete_owned_event(db, tl)
-        tl.deleted_at = datetime.utcnow()
+        tl.deleted_at = utc_now()
 
 
 def _full_tasklist_payload(db, tl):
@@ -567,7 +568,7 @@ def toggle_task(task_id):
     with SessionLocal() as db:
         task = get_or_404(db, Task, task_id)
         task.last_check = None if _task_is_done(task) else date.today()
-        task.updated_at = datetime.utcnow()
+        task.updated_at = utc_now()
         db.commit()
         db.refresh(task)
         return jsonify(_serialize_task(task))
@@ -581,7 +582,7 @@ def complete_all_tasks(tasklist_id):
         for t in tl.tasks:
             if not _task_is_done(t):
                 t.last_check = date.today()
-                t.updated_at = datetime.utcnow()
+                t.updated_at = utc_now()
         db.commit()
         db.refresh(tl)
         return jsonify(_full_tasklist_payload(db, tl))

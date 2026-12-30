@@ -1,7 +1,7 @@
 import os
 import webview
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from flask import Blueprint, render_template, request, jsonify, current_app
 from sqlalchemy import select, func
@@ -16,6 +16,7 @@ from models.task_list import TaskList
 from routes.events import _expand_occurrences
 from routes.common import get_or_404, json_body
 from routes.settings import trash_retention_days
+from db.clock import utc_now
 
 notes_bp = Blueprint('notes', __name__)
 
@@ -70,7 +71,7 @@ def _purge_expired_trash(db):
         db.execute(Note.__table__.delete().where(Note.folder_id == lixeira.id))
         db.commit()
         return
-    cutoff = datetime.utcnow() - timedelta(days=retention)
+    cutoff = utc_now() - timedelta(days=retention)
     db.execute(
         Note.__table__.delete().where(
             Note.folder_id == lixeira.id,
@@ -103,7 +104,7 @@ def create_note():
     if not title:
         return jsonify({'error': 'title is required'}), 422
     with SessionLocal() as db:
-        now = datetime.utcnow()
+        now = utc_now()
         max_order = db.execute(select(func.max(Note.order))).scalar() or 0
         note = Note(
             title=title,
@@ -165,7 +166,7 @@ def update_note(note_id):
             if note.deleted_at is not None:
                 note.deleted_at = None
         if content_changed:
-            note.updated_at = datetime.utcnow()
+            note.updated_at = utc_now()
         db.commit()
         db.refresh(note)
         return jsonify(_serialize(note))
@@ -182,7 +183,7 @@ def delete_note(note_id):
             db.delete(note)
         else:
             note.folder_id = lixeira.id
-            note.deleted_at = datetime.utcnow()
+            note.deleted_at = utc_now()
         db.commit()
         return '', 204
 

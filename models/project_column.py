@@ -1,8 +1,8 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Text, DateTime
 from sqlalchemy.orm import relationship
-from datetime import datetime
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class Column(Base):
@@ -22,7 +22,7 @@ class Column(Base):
 
     order = Column(Integer, nullable=False)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relacionamentos
     cards = relationship(

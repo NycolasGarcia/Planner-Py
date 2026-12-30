@@ -1,7 +1,8 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Text, Boolean, DateTime
 from sqlalchemy.orm import relationship
-from datetime import datetime
+
 from db.base import Base
+from db.clock import utc_now
 
 
 class Project(Base):
@@ -35,7 +36,7 @@ class Project(Base):
     # Prazo = um Event de verdade, não uma data literal (ver models/event.py).
     event_id = Column(Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relacionamentos
     columns = relationship(

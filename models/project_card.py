@@ -1,8 +1,9 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Text, DateTime
 from sqlalchemy.orm import relationship, backref
-from datetime import datetime
+
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class Card(Base):
@@ -33,7 +34,7 @@ class Card(Base):
 
     order = Column(Integer, nullable=False)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Sem cascade ORM de propósito (apagar o Card não apaga a TaskList
     # automaticamente por config de relationship) — mas apagar um card COM

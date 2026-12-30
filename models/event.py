@@ -1,8 +1,8 @@
 from sqlalchemy import Column, Integer, String, Boolean, Date, DateTime, Time, ForeignKey
 from sqlalchemy.orm import relationship
-from datetime import datetime
 
 from db.base import Base
+from db.clock import utc_now
 
 
 class Event(Base):
@@ -38,7 +38,7 @@ class Event(Base):
     recurrence_weekdays = Column(String, nullable=True)   # "0,2,4" (0=seg, 6=dom)
     recurrence_monthdays = Column(String, nullable=True)  # "4,6,12" (dias fixos do mês: 1–31)
 
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
 

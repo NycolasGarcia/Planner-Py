@@ -9,6 +9,7 @@ from db.base import Base
 
 # importa todos os models
 from models import *
+from db.clock import utc_now
 
 
 def _add_column_if_missing(conn, table, column, ddl):
@@ -421,7 +422,7 @@ def _seed_lixeira():
                 'INSERT INTO note_folders (name, color, icon, "order", is_pinned, is_system, created_at) '
                 "VALUES ('Lixeira', 'secondary', 'bi bi-trash', :order, 0, 1, :now)"
             ),
-            {"order": max_order + 1, "now": datetime.utcnow().isoformat(sep=" ")},
+            {"order": max_order + 1, "now": utc_now().isoformat(sep=" ")},
         )
 
 
