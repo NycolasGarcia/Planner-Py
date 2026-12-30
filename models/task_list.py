@@ -2,10 +2,12 @@ from sqlalchemy import Column, Integer, String, ForeignKey, Text, Boolean, DateT
 from sqlalchemy.orm import relationship
 
 from db.base import Base
+from db.soft_delete import SoftDelete
 from db.clock import utc_now
 
 
-class TaskList(Base):
+class TaskList(SoftDelete, Base):
+    # deleted_at/trash_batch: lixeira (db/soft_delete.py)
     __tablename__ = "task_lists"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -23,11 +25,6 @@ class TaskList(Base):
     created_at = Column(DateTime, default=utc_now, nullable=False)
     updated_at = Column(DateTime, default=utc_now, nullable=True)
 
-    # Preenchido quando a lista vai pra Lixeira — controla a retenção antes
-    # da exclusão permanente automática (mesmo esquema de Note.deleted_at).
-    # Task individual NUNCA passa por aqui: apagar task é sempre definitivo
-    # (recriar uma task é trivial; recriar uma lista inteira, não).
-    deleted_at = Column(DateTime, nullable=True)
 
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
 

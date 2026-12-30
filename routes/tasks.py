@@ -16,7 +16,8 @@ from models.project_column import Column
 from models.project import Project
 from services.recurrence import RECURRENCE_FIELDS, apply_recurrence, enforce_anchor, occurrence_ends
 from routes.common import get_or_404, json_body, parse_date
-from routes.settings import trash_retention_days
+from services import trash
+from db.soft_delete import live_id
 from db.clock import utc_now
 
 tasks_bp = Blueprint('tasks', __name__)
@@ -175,8 +176,9 @@ def _serialize_tasklist(tasklist, event=None, task_count=None, done_count=None, 
         'color':       tasklist.color,
         'icon':        tasklist.icon,
         'is_pinned':   tasklist.is_pinned,
-        'notes_id':    tasklist.notes_id,
-        'note_folder_id': tasklist.note_folder_id,
+        # alvo na lixeira = vínculo adormecido (db/soft_delete.py)
+        'notes_id':    live_id(db, Note, tasklist.notes_id) if db is not None else tasklist.notes_id,
+        'note_folder_id': live_id(db, NoteFolder, tasklist.note_folder_id) if db is not None else tasklist.note_folder_id,
         'rank':        tasklist.rank,
         'deadline':    _serialize_deadline(event),
         'task_count':  task_count,
@@ -203,11 +205,7 @@ def _apply_deadline(db, tl, deadline_data):
     # Prazo é sempre um Event de verdade por trás, nunca uma data literal.
     # deadline_data == None limpa o prazo (apaga o Event, zera event_id).
     if deadline_data is None:
-        if tl.event_id:
-            event = db.get(Event, tl.event_id)
-            tl.event_id = None
-            if event:
-                db.delete(event)
+        _drop_deadline(db, tl)
         return
 
     date_start = _parse_date(deadline_data.get('date'))
@@ -239,27 +237,17 @@ def _apply_deadline(db, tl, deadline_data):
         event.recurrence_monthdays = None
 
 
-def _delete_owned_event(db, tl):
-    # Event "prazo" nunca sabe quem o referencia (ver models/event.py) —
-    # quem apaga o dono (só TaskList tem prazo próprio) é responsável por
-    # apagar o Event junto, senão vira lixo solto no módulo de Eventos.
-    # Zera event_id sempre (não só quando o dono também vai ser apagado em
-    # seguida) — necessário pro caso de ida pra Lixeira, onde a TaskList
-    # continua existindo.
-    if tl.event_id:
-        event = db.get(Event, tl.event_id)
-        tl.event_id = None
-        # flush ANTES de apagar o Event: a FK (event_id -> events.id) em
-        # bancos antigos foi criada via ALTER TABLE sem ON DELETE SET NULL
-        # (só o model Python declara isso — não retroage em coluna já
-        # existente), e sem relationship() ORM entre os dois lados o
-        # SQLAlchemy não garante sozinho que esse UPDATE saia antes do
-        # DELETE. Sem o flush aqui, apagar o Event estoura
-        # IntegrityError (FOREIGN KEY constraint failed) enquanto essa
-        # linha ainda aponta pra ele.
+def _drop_deadline(db, owner):
+    # Tirar o prazo de uma lista/projeto: o dono solta o vínculo e o evento
+    # vai pra lixeira (recuperável), nunca some de vez (services/trash.py).
+    # flush antes: event_id em bancos antigos foi criado por ALTER TABLE sem
+    # ON DELETE, então o UPDATE do dono precisa sair primeiro.
+    if owner.event_id:
+        event_id = owner.event_id
+        owner.event_id = None
         db.flush()
-        if event:
-            db.delete(event)
+        if db.get(Event, event_id) is not None:
+            trash.delete(db, 'event', event_id)
 
 
 def _apply_tasklist_fields(db, tl, data):
@@ -328,44 +316,6 @@ def _batch_events(db, ids):
     return {e.id: e for e in db.execute(select(Event).where(Event.id.in_(ids))).scalars()}
 
 
-def _tl_trash_retention_days(db):
-    return trash_retention_days(db, 'tarefas')
-
-
-def _purge_expired_tasklist_trash(db):
-    # Diferente da Lixeira de Notas (que faz um DELETE em massa direto na
-    # tabela): TaskList tem Tasks dependentes via relationship ORM
-    # (cascade="all, delete-orphan"), que só dispara em delete OBJETO A
-    # OBJETO (session.delete), não num DELETE de tabela cru — teria Task
-    # órfã sobrando (ou erro de FK) se fosse um DELETE em massa aqui.
-    retention = _tl_trash_retention_days(db)
-    query = select(TaskList).where(TaskList.deleted_at.isnot(None))
-    if retention is not None:
-        cutoff = utc_now() - timedelta(days=retention)
-        query = query.where(TaskList.deleted_at < cutoff)
-    rows = db.execute(query).scalars().all()
-    for tl in rows:
-        db.delete(tl)
-    if rows:
-        db.commit()
-
-
-def _trash_or_delete_tasklist(db, tl, retention):
-    # Já estava na lixeira (delete de novo = permanente) ou retenção
-    # "nenhum": apaga de verdade agora. Senão, manda pra lixeira — mas o
-    # prazo (Event) é apagado JÁ, não fica pendurado ativo no calendário
-    # enquanto a lista está descartada (ver _delete_owned_event). Restaurada
-    # depois, volta sem prazo — mesma lógica de "recriar é fácil" que já
-    # vale pra Task (não guarda snapshot pra "ressuscitar" o Event).
-    already_trashed = tl.deleted_at is not None
-    if already_trashed or retention is None:
-        _delete_owned_event(db, tl)
-        db.delete(tl)
-    else:
-        _delete_owned_event(db, tl)
-        tl.deleted_at = utc_now()
-
-
 def _full_tasklist_payload(db, tl):
     # Sempre inclui 'tasks' — usado por create/get/update, nunca só um
     # subconjunto dos campos, senão o client (que substitui o objeto
@@ -384,7 +334,6 @@ def _full_tasklist_payload(db, tl):
 @tasks_bp.route('/api/tasklists', methods=['GET'])
 def list_tasklists():
     with SessionLocal() as db:
-        _purge_expired_tasklist_trash(db)
         rows = list(db.execute(select(TaskList).options(selectinload(TaskList.tasks))).scalars())
         rows.sort(key=lambda tl: (not tl.is_pinned, tl.name.lower()))
 
@@ -449,8 +398,10 @@ def update_tasklist(tasklist_id):
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>', methods=['DELETE'])
 def delete_tasklist(tasklist_id):
     with SessionLocal() as db:
-        tl = get_or_404(db, TaskList, tasklist_id)
-        _trash_or_delete_tasklist(db, tl, _tl_trash_retention_days(db))
+        # lixeira levando tarefas e, por padrão, o prazo; já na lixeira = pra
+        # sempre (services/trash.py)
+        tl = get_or_404(db, TaskList, tasklist_id, include_deleted=True)
+        trash.delete_with_defaults(db, 'tasklist', tl.id)
         db.commit()
         return '', 204
 
@@ -458,26 +409,11 @@ def delete_tasklist(tasklist_id):
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>/restore', methods=['POST'])
 def restore_tasklist(tasklist_id):
     with SessionLocal() as db:
-        tl = get_or_404(db, TaskList, tasklist_id)
-        tl.deleted_at = None
+        tl = get_or_404(db, TaskList, tasklist_id, include_deleted=True)
+        trash.restore_with_defaults(db, 'tasklist', tl.id)
         db.commit()
         db.refresh(tl)
         return jsonify(_full_tasklist_payload(db, tl))
-
-
-@tasks_bp.route('/api/tasklists/bulk-delete', methods=['POST'])
-def bulk_delete_tasklists():
-    data = json_body()
-    ids = data.get('ids') or []
-    if not ids:
-        return jsonify({'error': 'no ids'}), 422
-    with SessionLocal() as db:
-        retention = _tl_trash_retention_days(db)
-        rows = db.execute(select(TaskList).where(TaskList.id.in_(ids))).scalars().all()
-        for tl in rows:
-            _trash_or_delete_tasklist(db, tl, retention)
-        db.commit()
-        return jsonify({'updated': len(rows)}), 200
 
 
 @tasks_bp.route('/api/tasklists/bulk-update', methods=['POST'])
@@ -557,8 +493,8 @@ def update_task(task_id):
 @tasks_bp.route('/api/tasks/<int:task_id>', methods=['DELETE'])
 def delete_task(task_id):
     with SessionLocal() as db:
-        task = get_or_404(db, Task, task_id)
-        db.delete(task)
+        task = get_or_404(db, Task, task_id, include_deleted=True)
+        trash.delete_with_defaults(db, 'task', task.id)
         db.commit()
         return '', 204
 

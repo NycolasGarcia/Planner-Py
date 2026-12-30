@@ -2,10 +2,12 @@ from sqlalchemy import Column, Integer, String, ForeignKey, Text, Boolean, DateT
 from sqlalchemy.orm import relationship
 
 from db.base import Base
+from db.soft_delete import SoftDelete
 from db.clock import utc_now
 
 
-class Project(Base):
+class Project(SoftDelete, Base):
+    # deleted_at/trash_batch: lixeira (db/soft_delete.py)
     __tablename__ = "projects"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -18,10 +20,6 @@ class Project(Base):
 
     is_pinned = Column(Boolean, default=False, nullable=False)
 
-    # Preenchido quando o projeto vai pra Lixeira — mesmo esquema de
-    # TaskList.deleted_at (ver models/task_list.py). Column/Card individuais
-    # NUNCA passam por aqui: só o projeto (a coleção) tem lixeira própria.
-    deleted_at = Column(DateTime, nullable=True)
 
     notes_id = Column(Integer, ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
 

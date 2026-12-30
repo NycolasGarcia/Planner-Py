@@ -232,11 +232,13 @@
         {% include 'common/modals/changelog.html' %}
         {% include 'common/modals/link_modal.html' %}
         {% include 'common/modals/confirm_modal.html' %}
+        {% include 'common/modals/trash_modal.html' %}
         {% include 'common/focus_widget.html' %}
         {% include 'common/side_panels.html' %}
         <script src="{{ url_for('static', filename='js/shortcuts.js') }}"></script>
     </body>
     <script src="{{ url_for('static', filename='bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/trash.js') }}"></script>
     <script src="{{ url_for('static', filename='js/side_panels.js') }}"></script>
     <script src="{{ url_for('static', filename='aos/aos.js') }}"></script>
     <script>AOS.init({ once: true, duration: 300 });</script>

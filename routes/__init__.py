@@ -13,3 +13,4 @@ from .profile import profile_bp
 
 from .links import links_bp
 from .dashboard import dashboard_bp
+from .trash import trash_bp

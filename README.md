@@ -147,6 +147,17 @@ graph LR
 
 </details>
 
+<details>
+<summary><strong>Lixeira</strong></summary>
+
+- Nada some por um clique errado: notas, pastas, eventos, listas e projetos vão pra Lixeira e voltam exatamente pro lugar de onde saíram
+- "Desfazer" na hora, logo depois de excluir
+- Excluiu algo ligado a outras coisas? Você escolhe, item a item, o que vai junto e o que fica, e os vínculos voltam ao restaurar
+- Aba própria (Ctrl+0) com filtro por tipo e busca; os itens também aparecem dentro de cada aba
+- Você decide por quantos dias os itens ficam guardados, ou se ficam pra sempre
+
+</details>
+
 ### Customização
 
 <details>
@@ -207,6 +218,7 @@ graph LR
     - [x] Pomodoro
     - [x] Dashboard
     - [x] Multitarefa (painéis laterais)
+    - [x] Lixeira
 
 
 ## Suporte

@@ -496,10 +496,14 @@
     document.getElementById('projectIconValue').addEventListener('change', function () { saveProjectField({ icon: this.value || null }); });
     document.getElementById('projectPinBtn').addEventListener('click', () => saveProjectField({ is_pinned: !currentProject.is_pinned }));
     document.getElementById('projectSaveBtn').addEventListener('click', () => {}); // cosmético — tudo já autosalva
-    // Mover pra lixeira é reversível (restaurar é 1 clique, colunas/cards
-    // ficam preservados) — sem confirmação.
-    document.getElementById('projectDeleteBtn').addEventListener('click', () => {
-        Planner.api('DELETE', `/api/projects/${PROJECT_ID}`).then(() => { window.location.href = '/projects'; });
+    // Vai pra Lixeira com colunas e cards; com vínculos, o modal de herança decide.
+    document.getElementById('projectDeleteBtn').addEventListener('click', async () => {
+        if (await Trash.remove('project', PROJECT_ID)) window.location.href = '/projects';
+    });
+    // Desfazer/restaurar algo deste projeto (aqui ou na Multitarefa): recarrega
+    document.addEventListener('trash:changed', (e) => {
+        if (e.detail.action === 'delete' && e.detail.kind === 'project' && e.detail.id === PROJECT_ID) return;
+        loadProject();
     });
 
     // ── Vínculos do projeto: modal universal ─────────────────────────
@@ -523,7 +527,7 @@
     };
 
     window.deleteColumn = function (id) {
-        Planner.api('DELETE', `/api/columns/${id}`).then(loadProject);
+        Trash.remove('column', id);   // trash:changed recarrega o board
     };
 
     window.addColumn = async function () {
@@ -728,11 +732,9 @@
         bootstrap.Modal.getInstance(cardModalEl)?.hide();
     });
 
-    document.getElementById('cardDeleteBtn').addEventListener('click', () => {
-        Planner.api('DELETE', `/api/cards/${currentCard.id}`).then(() => {
-            bootstrap.Modal.getInstance(document.getElementById('cardEditModal'))?.hide();
-            loadProject();
-        });
+    document.getElementById('cardDeleteBtn').addEventListener('click', async () => {
+        const modalEl = document.getElementById('cardEditModal');
+        if (await Trash.remove('card', currentCard.id, { returnTo: modalEl })) bootstrap.Modal.getInstance(modalEl)?.hide();
     });
 
     // ── Painel "Notas" (EasyMDE, mesma toolbar de Notas) ─────────────────

@@ -33,7 +33,7 @@
             <div class="modal-footer flex-column align-items-stretch gap-1">
                 <div class="d-flex flex-wrap gap-3 small text-muted">
                     <span><span class="badge text-bg-secondary lm-rule"><i class="bi bi-link-45deg"></i> só desvincula</span> apagar um não mexe no outro</span>
-                    <span><span class="badge text-bg-danger lm-rule"><i class="bi bi-link"></i> apaga junto</span> apagar o dono apaga/manda pra lixeira o outro</span>
+                    <span><span class="badge text-bg-danger lm-rule"><i class="bi bi-link"></i> vai junto</span> excluir o dono manda o outro pra lixeira junto (volta ao restaurar)</span>
                 </div>
                 <div class="d-flex justify-content-between align-items-center gap-2">
                     <small class="text-danger" id="linkModalError" role="alert"></small>
@@ -95,12 +95,8 @@
             api('GET', '/api/notes'), api('GET', '/api/note-folders'), api('GET', '/api/links/candidates/event'),
             api('GET', '/api/tasklists'), api('GET', '/api/projects'),
         ]);
-        const lixeira = folders.find(f => f.is_system);
-        cache.folders = folders.filter(f => !f.is_system);
-        cache.notes = notes.filter(n => !lixeira || n.folder_id !== lixeira.id);
-        cache.events = events;
-        cache.tasklists = tasklists.filter(t => !t.deleted_at);
-        cache.projects = projects.filter(p => !p.deleted_at);
+        // o que está na lixeira já não vem do servidor (filtro global)
+        Object.assign(cache, { notes, folders, events, tasklists, projects });
         cache.projectDetail = {};
     }
     async function projectDetail(pid) {
@@ -171,9 +167,9 @@
 
     // ── Regras visíveis (espelham routes/links.py) ──────────────────
     function rule(section, item) {
-        if (section === 'evento' && OWNERS.includes(K)) return { dep: true, t: 'prazo · apaga junto' };
-        if (section === 'projeto' && K === 'event') return { dep: true, t: 'prazo do projeto · apaga junto' };
-        if (section === 'tasklist' && K === 'event') return { dep: true, t: 'prazo da lista · apaga junto' };
+        if (section === 'evento' && OWNERS.includes(K)) return { dep: true, t: 'prazo · vai pra lixeira junto' };
+        if (section === 'projeto' && K === 'event') return { dep: true, t: 'prazo do projeto · vai pra lixeira junto' };
+        if (section === 'tasklist' && K === 'event') return { dep: true, t: 'prazo da lista · vai pra lixeira junto' };
         if (section === 'tasklist' && K === 'card') return { dep: true, t: 'vai pra lixeira junto' };
         if (section === 'projeto' && K === 'tasklist') return { dep: true, t: 'apagar o card manda a lista pra lixeira' };
         if (section === 'pasta' || section === 'notas') return { dep: false, t: 'só tira da pasta' };

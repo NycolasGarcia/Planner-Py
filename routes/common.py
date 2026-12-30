@@ -16,8 +16,9 @@ class NotFound(Exception):
     """Objeto pedido não existe: vira 404 {'error': 'not found'}."""
 
 
-def get_or_404(db, model, obj_id):
-    obj = db.get(model, obj_id)
+def get_or_404(db, model, obj_id, include_deleted=False):
+    # include_deleted: enxerga também o que está na lixeira (db/soft_delete.py)
+    obj = db.get(model, obj_id, execution_options={'include_deleted': True} if include_deleted else {})
     if obj is None:
         raise NotFound()
     return obj

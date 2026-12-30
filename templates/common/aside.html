@@ -54,6 +54,17 @@
                     </a>
                 </li>
 
+                <!-- Lixeira: visibilidade e contador em Configurações > Lixeira
+                     (contador é widget: some com "Permitir widgets" desligado).
+                     static/js/trash.js liga/desliga conforme a contagem. -->
+                {% set _vis = settings_dict.get('lixeira.visibilidade', 'if-has-items') %}
+                <li class="nav-item my-2 {% if _vis != 'always' and active_page != 'trash' %}d-none{% endif %}" id="asideTrash">
+                    <a href="/trash" class="nav-link nav-icon position-relative {% if active_page == 'trash' %}active{% endif %}" title="Lixeira">
+                        <i class="bi bi-trash3"></i>
+                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" id="asideTrashCount" style="font-size: .6rem;"></span>
+                    </a>
+                </li>
+
                 <hr class="bg-secondary opacity-25 my-2">
 
                 <!-- Settings -->

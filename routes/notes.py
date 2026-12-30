@@ -15,13 +15,14 @@ from models.task import Task
 from models.task_list import TaskList
 from routes.events import _expand_occurrences
 from routes.common import get_or_404, json_body
-from routes.settings import trash_retention_days
 from db.clock import utc_now
+from db.soft_delete import live_id
+from services import trash
 
 notes_bp = Blueprint('notes', __name__)
 
 
-def _serialize(note):
+def _serialize(note, db=None):
     return {
         'id':         note.id,
         'title':      note.title,
@@ -30,7 +31,8 @@ def _serialize(note):
         'icon':       note.icon,
         'order':      note.order,
         'is_pinned':  note.is_pinned,
-        'folder_id':  note.folder_id,
+        # pasta na lixeira = vínculo adormecido: a nota aparece solta
+        'folder_id':  live_id(db, NoteFolder, note.folder_id) if db is not None else note.folder_id,
         'created_at': note.created_at.isoformat() if note.created_at else None,
         'updated_at': note.updated_at.isoformat() if note.updated_at else None,
         'deleted_at': note.deleted_at.isoformat() if note.deleted_at else None,
@@ -45,41 +47,8 @@ def _serialize_folder(folder):
         'icon':       folder.icon,
         'order':      folder.order,
         'is_pinned':  folder.is_pinned,
-        'is_system':  bool(folder.is_system),
         'created_at': folder.created_at.isoformat() if folder.created_at else None,
     }
-
-
-def _get_lixeira(db):
-    return db.execute(select(NoteFolder).where(NoteFolder.is_system == True)).scalars().first()  # noqa: E712
-
-
-def _trash_retention_days(db):
-    return trash_retention_days(db, 'notas')
-
-
-def _purge_expired_trash(db):
-    lixeira = _get_lixeira(db)
-    if not lixeira:
-        return
-    retention = _trash_retention_days(db)
-    if retention is None:
-        # Retenção "nenhum": qualquer coisa que já esteja na Lixeira não
-        # deveria ter sido deixada pra trás (delete_note já faz hard-delete
-        # direto nesse modo) — mas cobre o caso de ter mudado o setting
-        # depois de já existir lixo acumulado.
-        db.execute(Note.__table__.delete().where(Note.folder_id == lixeira.id))
-        db.commit()
-        return
-    cutoff = utc_now() - timedelta(days=retention)
-    db.execute(
-        Note.__table__.delete().where(
-            Note.folder_id == lixeira.id,
-            Note.deleted_at.isnot(None),
-            Note.deleted_at < cutoff,
-        )
-    )
-    db.commit()
 
 
 @notes_bp.route('/notes')
@@ -90,11 +59,10 @@ def notes():
 @notes_bp.route('/api/notes', methods=['GET'])
 def list_notes():
     with SessionLocal() as db:
-        _purge_expired_trash(db)
         rows = db.execute(
             select(Note).order_by(Note.is_pinned.desc(), Note.order.asc())
         ).scalars().all()
-        return jsonify([_serialize(n) for n in rows])
+        return jsonify([_serialize(n, db) for n in rows])
 
 
 @notes_bp.route('/api/notes', methods=['POST'])
@@ -120,14 +88,14 @@ def create_note():
         db.add(note)
         db.commit()
         db.refresh(note)
-        return jsonify(_serialize(note)), 201
+        return jsonify(_serialize(note, db)), 201
 
 
 @notes_bp.route('/api/notes/<int:note_id>', methods=['GET'])
 def get_note(note_id):
     with SessionLocal() as db:
         note = get_or_404(db, Note, note_id)
-        return jsonify(_serialize(note))
+        return jsonify(_serialize(note, db))
 
 
 @notes_bp.route('/api/notes/<int:note_id>', methods=['PUT'])
@@ -135,7 +103,6 @@ def update_note(note_id):
     data = json_body()
     with SessionLocal() as db:
         note = get_or_404(db, Note, note_id)
-        lixeira = _get_lixeira(db)
         content_changed = False
         if 'title' in data:
             title = (data['title'] or '').strip()
@@ -155,35 +122,20 @@ def update_note(note_id):
         if 'order' in data:
             note.order = int(data['order'])
         if 'folder_id' in data:
-            new_folder_id = data['folder_id']
-            # Ir pra Lixeira só acontece via DELETE (é o que carimba
-            # deleted_at) — PUT genérico não pode simular isso.
-            if lixeira and new_folder_id == lixeira.id:
-                return jsonify({'error': 'cannot move to Lixeira directly, use delete'}), 422
-            note.folder_id = new_folder_id
-            # Mover pra qualquer outra pasta (inclusive "sem pasta") é a
-            # forma de restaurar uma nota que estava na Lixeira.
-            if note.deleted_at is not None:
-                note.deleted_at = None
+            note.folder_id = data['folder_id']
         if content_changed:
             note.updated_at = utc_now()
         db.commit()
         db.refresh(note)
-        return jsonify(_serialize(note))
+        return jsonify(_serialize(note, db))
 
 
 @notes_bp.route('/api/notes/<int:note_id>', methods=['DELETE'])
 def delete_note(note_id):
     with SessionLocal() as db:
-        note = get_or_404(db, Note, note_id)
-        lixeira = _get_lixeira(db)
-        already_trashed = bool(lixeira and note.folder_id == lixeira.id)
-        retention = _trash_retention_days(db)
-        if already_trashed or retention is None or not lixeira:
-            db.delete(note)
-        else:
-            note.folder_id = lixeira.id
-            note.deleted_at = utc_now()
+        note = get_or_404(db, Note, note_id, include_deleted=True)
+        # Lixeira universal (services/trash.py): já na lixeira = pra sempre
+        trash.delete_with_defaults(db, 'note', note.id)
         db.commit()
         return '', 204
 
@@ -201,9 +153,6 @@ def reorder_notes():
     data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
-        lixeira = _get_lixeira(db)
-        if 'folder_id' in data and lixeira and data['folder_id'] == lixeira.id:
-            return jsonify({'error': 'cannot move to Lixeira directly, use delete'}), 422
         by_id = {n.id: n for n in db.execute(select(Note).where(Note.id.in_(order))).scalars()}
         for idx, note_id in enumerate(order):
             note = by_id.get(note_id)
@@ -212,8 +161,6 @@ def reorder_notes():
             note.order = idx
             if 'folder_id' in data:
                 note.folder_id = data['folder_id']
-                if note.deleted_at is not None:
-                    note.deleted_at = None
             if 'is_pinned' in data:
                 note.is_pinned = bool(data['is_pinned'])
         db.commit()
@@ -228,7 +175,7 @@ def reorder_note_folders():
         by_id = {f.id: f for f in db.execute(select(NoteFolder).where(NoteFolder.id.in_(order))).scalars()}
         for idx, folder_id in enumerate(order):
             folder = by_id.get(folder_id)
-            if folder and not folder.is_system:
+            if folder:
                 folder.order = idx
         db.commit()
         return '', 204
@@ -267,8 +214,6 @@ def update_note_folder(folder_id):
     data = json_body()
     with SessionLocal() as db:
         folder = get_or_404(db, NoteFolder, folder_id)
-        if folder.is_system:
-            return jsonify({'error': 'Lixeira cannot be edited'}), 422
         if 'name' in data:
             name = (data['name'] or '').strip()
             if not name:
@@ -290,23 +235,10 @@ def update_note_folder(folder_id):
 @notes_bp.route('/api/note-folders/<int:folder_id>', methods=['DELETE'])
 def delete_note_folder(folder_id):
     with SessionLocal() as db:
-        folder = get_or_404(db, NoteFolder, folder_id)
-        if folder.is_system:
-            return jsonify({'error': 'Lixeira cannot be deleted'}), 422
-        # SQLite não aplica ON DELETE SET NULL sem PRAGMA foreign_keys=ON —
-        # desvincula as notas explicitamente antes de apagar a pasta.
-        db.execute(
-            Note.__table__.update().where(Note.folder_id == folder_id).values(folder_id=None)
-        )
-        # Pasta também pode estar no slot de nota de outros objetos (ver
-        # routes/links.py): mesmo cuidado, desvincula antes de apagar.
-        from models.event import Event
-        from models.task_list import TaskList
-        from models.project import Project
-        from models.project_card import Card
-        for model in (Event, TaskList, Project, Card):
-            db.execute(model.__table__.update().where(model.note_folder_id == folder_id).values(note_folder_id=None))
-        db.delete(folder)
+        folder = get_or_404(db, NoteFolder, folder_id, include_deleted=True)
+        # Vai pra lixeira levando as notas (subitens travados) e sem cortar
+        # vínculo nenhum; já na lixeira = pra sempre (services/trash.py).
+        trash.delete_with_defaults(db, 'folder', folder.id)
         db.commit()
         return '', 204
 
@@ -351,9 +283,6 @@ def bulk_update_notes():
     if not any(k in data for k in allowed):
         return jsonify({'error': 'no fields to update'}), 422
     with SessionLocal() as db:
-        lixeira = _get_lixeira(db)
-        if 'folder_id' in data and lixeira and data['folder_id'] == lixeira.id:
-            return jsonify({'error': 'cannot move to Lixeira directly, use delete'}), 422
         rows = db.execute(select(Note).where(Note.id.in_(ids))).scalars().all()
         for note in rows:
             if 'color' in data:
@@ -364,8 +293,6 @@ def bulk_update_notes():
                 note.is_pinned = bool(data['is_pinned'])
             if 'folder_id' in data:
                 note.folder_id = data['folder_id']
-                if note.deleted_at is not None:
-                    note.deleted_at = None
         db.commit()
     return jsonify({'updated': len(rows)}), 200
 
@@ -449,18 +376,14 @@ def search():
         })
 
     with SessionLocal() as db:
-        lixeira = _get_lixeira(db)
+        # o filtro global (db/soft_delete.py) já tira notas, pastas, eventos,
+        # listas e tarefas na lixeira da busca
         rows = db.execute(select(Note)).scalars().all()
         folders_by_id = {f.id: f for f in db.execute(select(NoteFolder)).scalars().all()}
 
         ql = q.lower()
         title_hits, folder_hits, content_hits = [], [], []
         for n in rows:
-            # folder_id é NULL pras notas soltas — "!= lixeira.id" no SQL
-            # descartaria elas também (NULL != x é NULL, não TRUE). Filtra
-            # aqui em Python, onde a comparação direta funciona como esperado.
-            if lixeira and n.folder_id == lixeira.id:
-                continue
             folder = folders_by_id.get(n.folder_id)
             base = {
                 'id':          n.id,
@@ -509,8 +432,8 @@ def search():
                 if target_day and any(o.day == target_day for o in occurrences):
                     day_hits.append(base)
 
-        # lista na lixeira (e as tarefas dela) não aparece na busca
-        tasklists = db.execute(select(TaskList).where(TaskList.deleted_at.is_(None))).scalars().all()
+        # lista na lixeira (e as tarefas dela) não aparece na busca (filtro global)
+        tasklists = db.execute(select(TaskList)).scalars().all()
         tasklists_by_id = {tl.id: tl for tl in tasklists}
         tasklist_hits = [
             {'id': tl.id, 'name': tl.name, 'icon': tl.icon, 'color': tl.color}

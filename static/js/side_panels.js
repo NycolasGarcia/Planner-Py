@@ -117,7 +117,7 @@
             await ctrl.flush();
             let data = null;
             try { data = await cfg.get(id); } catch (e) { data = null; }
-            if (!data || data.deleted_at) { ctrl.clear(); return false; }
+            if (!data) { ctrl.clear(); return false; }
             ctrl.id = data.id; ctrl.data = data;
             setEmpty(false);
             fillHead();
@@ -204,7 +204,8 @@
             if (!ctrl.id) return;
             const id = ctrl.id;
             await ctrl.flush();
-            await api('DELETE', cfg.url(id));
+            // Lixeira universal: modal de herança se tiver vínculos, toast "Desfazer"
+            if (!await window.Trash.remove(kind, id)) return;
             changed(kind, id);
             ctrl.clear();
         });
@@ -281,7 +282,7 @@
     const notePanel = makePanel('note', {
         label: 'Nota', linkKind: 'note', nameField: 'title', icon: 'bi-journal-text', hasPin: true,
         url: (id) => `/api/notes/${id}`,
-        list: async () => (await api('GET', '/api/notes')).filter(n => !n.deleted_at)
+        list: async () => (await api('GET', '/api/notes'))
             .map(n => ({ id: n.id, name: n.title, icon: n.icon, color: n.color })),
         get: (id) => api('GET', `/api/notes/${id}`),
         create: () => api('POST', '/api/notes', { title: 'Nova nota' }),
@@ -398,7 +399,7 @@
     const listPanel = makePanel('tasklist', {
         label: 'Lista', linkKind: 'tasklist', nameField: 'name', icon: 'bi-list-check', hasPin: true,
         url: (id) => `/api/tasklists/${id}`,
-        list: async () => (await api('GET', '/api/tasklists')).filter(t => !t.deleted_at)
+        list: async () => (await api('GET', '/api/tasklists'))
             .map(t => ({ id: t.id, name: t.name, icon: t.icon, color: t.color, sub: counter(t.done_count, t.task_count) })),
         get: (id) => api('GET', `/api/tasklists/${id}`),
         create: () => api('POST', '/api/tasklists', { name: 'Nova lista' }),
@@ -433,7 +434,7 @@
         if (e.target.matches('input[type=checkbox]')) {
             listMutate(() => api('POST', `/api/tasks/${id}/toggle`));
         } else if (e.target.closest('.sp-task-del')) {
-            listMutate(() => api('DELETE', `/api/tasks/${id}`));
+            listMutate(() => window.Trash.remove('task', id));
         } else if (e.target.closest('.sp-task-name') && !row.querySelector('input[type=text]')) {
             const span = row.querySelector('.sp-task-name');
             const inp = document.createElement('input');
@@ -520,10 +521,16 @@
         try { renderChips(cardEl.querySelector('.sp-card-links'), await api('GET', `/api/links/card/${cardEl.dataset.id}`)); }
         catch (e) { /* card sumiu */ }
     }
+    // Excluir/desfazer/restaurar em qualquer lugar: painéis abertos recarregam
+    // (o item que foi pra lixeira some do painel)
+    document.addEventListener('trash:changed', () => {
+        [notePanel, eventPanel, listPanel, projectPanel].forEach(p => { if (p && p.id) p.reload(); });
+    });
+
     const projectPanel = makePanel('project', {
         label: 'Projeto', linkKind: 'project', nameField: 'name', icon: 'bi-kanban', hasPin: true,
         url: (id) => `/api/projects/${id}`,
-        list: async () => (await api('GET', '/api/projects')).filter(p => !p.deleted_at)
+        list: async () => (await api('GET', '/api/projects'))
             .map(p => ({ id: p.id, name: p.name, icon: p.icon, color: p.color })),
         get: (id) => api('GET', `/api/projects/${id}`),
         create: () => api('POST', '/api/projects', { name: 'Novo projeto' }),
@@ -573,7 +580,7 @@
             window.openLinkModal('card', id, { title: card ? card.name : '', onChange: () => projMutate(async () => {}) });
         } else if (act && act.dataset.act === 'del') {
             openCards.delete(id);
-            await projMutate(() => api('DELETE', `/api/cards/${id}`));
+            await projMutate(() => window.Trash.remove('card', id));
         } else if (!e.target.closest('.sp-card-more')) {
             cardEl.classList.toggle('open');
             if (cardEl.classList.contains('open')) { openCards.add(id); loadCardLinks(cardEl); } else openCards.delete(id);

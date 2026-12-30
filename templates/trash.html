@@ -1,0 +1,181 @@
+{% extends "common/base.html" %}
+{% block title %}Lixeira - Planner App{% endblock %}
+
+{% block head %}
+<style>
+    .trash-row { gap: .75rem; }
+    .trash-meta { font-size: .85rem; }
+    .trash-subs { border-left: 2px solid var(--bs-border-color); margin-left: 1.1rem; }
+    .trash-sub { font-size: .9rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3 px-3 px-lg-4" style="max-width: 80rem;">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <h4 class="mb-0 me-auto"><i class="bi bi-trash3"></i> Lixeira</h4>
+        <div class="input-group input-group-sm" style="max-width: min(18rem, 100%);">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="search" class="form-control" placeholder="Buscar na lixeira" id="trashSearch" aria-label="Buscar na lixeira">
+        </div>
+        <button class="btn btn-sm btn-outline-danger" id="trashEmpty"><i class="bi bi-trash3"></i> Esvaziar lixeira</button>
+    </div>
+
+    <ul class="nav nav-tabs mb-0 flex-nowrap overflow-x-auto overflow-y-hidden" id="trashTabs">
+        <li class="nav-item"><a class="nav-link text-nowrap active" href="#" data-f="">Tudo <span class="badge rounded-pill text-bg-secondary" data-n=""></span></a></li>
+        <li class="nav-item"><a class="nav-link text-nowrap" href="#" data-f="nota">Notas <span class="badge rounded-pill text-bg-secondary" data-n="nota"></span></a></li>
+        <li class="nav-item"><a class="nav-link text-nowrap" href="#" data-f="evento">Eventos <span class="badge rounded-pill text-bg-secondary" data-n="evento"></span></a></li>
+        <li class="nav-item"><a class="nav-link text-nowrap" href="#" data-f="lista">Tasklists <span class="badge rounded-pill text-bg-secondary" data-n="lista"></span></a></li>
+        <li class="nav-item"><a class="nav-link text-nowrap" href="#" data-f="projeto">Projetos <span class="badge rounded-pill text-bg-secondary" data-n="projeto"></span></a></li>
+    </ul>
+
+    <div class="border border-top-0 rounded-bottom mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom small text-body-secondary">
+            <input class="form-check-input mt-0" type="checkbox" id="trashSelAll">
+            <label for="trashSelAll" class="me-auto">Selecionar tudo</label>
+            <button class="btn btn-sm btn-outline-success" disabled data-bulk="restore"><i class="bi bi-arrow-counterclockwise"></i> Restaurar</button>
+            <button class="btn btn-sm btn-outline-danger" disabled data-bulk="purge"><i class="bi bi-x-lg"></i> Excluir pra sempre</button>
+        </div>
+        <div class="list-group list-group-flush" id="trashList"></div>
+    </div>
+    <p class="small text-body-secondary mb-5" id="trashHint"></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    const { escHtml: esc, toast } = window.Planner;
+    const S = () => window.__settings || {};
+    const TAB_OF = { note: 'nota', folder: 'nota', event: 'evento', tasklist: 'lista', task: 'lista',
+                     project: 'projeto', column: 'projeto', card: 'projeto' };
+    const list = document.getElementById('trashList');
+    const search = document.getElementById('trashSearch');
+    let items = [], filter = new URLSearchParams(location.search).get('tab') || '';
+
+    function hint() {
+        const raw = S()['lixeira.retencao_dias'] || '7';
+        const txt = raw === 'never' ? 'Itens ficam na lixeira até você esvaziar'
+            : `Itens ficam <strong>${raw} ${raw === '1' ? 'dia' : 'dias'}</strong> na lixeira e depois são apagados de vez`;
+        document.getElementById('trashHint').innerHTML = `<i class="bi bi-info-circle"></i> ${txt}
+            (<a href="/settings#lixeira">Configurações › Lixeira</a>). Enquanto estão aqui, não aparecem na busca,
+            na Multitarefa, no modal de vínculo, no calendário nem no Dashboard.`;
+    }
+
+    function subsHtml(it, idx) {
+        if (!it.subs.length) return '';
+        const lockMsg = it.kind === 'folder' ? 'Voltam junto com a pasta.'
+            : it.kind === 'project' ? 'Colunas e cards só voltam junto com o projeto, todos de uma vez.'
+            : 'Voltam junto com o item.';
+        return `<div class="trash-subs mt-2 ps-3 collapse" id="trashSubs${idx}">
+            ${it.subs.map(s => `<div class="trash-sub d-flex align-items-center gap-2 py-1 t-${s.kind}">
+                <i class="bi ${Trash.kindOf(s.kind).ico} trash-ico"></i><span class="text-break">${esc(s.name)}</span>
+                <i class="bi bi-lock-fill text-body-secondary small ms-auto" title="${lockMsg}"></i></div>`).join('')}
+            <div class="small text-body-secondary py-1"><i class="bi bi-lock-fill"></i> ${lockMsg}</div>
+        </div>`;
+    }
+
+    function row(it, idx) {
+        const k = Trash.kindOf(it.kind);
+        const left = it.days_left == null ? 'não apaga sozinho'
+            : `<span class="${it.days_left <= 1 ? 'text-danger' : ''}">apaga em ${it.days_left} ${it.days_left === 1 ? 'dia' : 'dias'}</span>`;
+        return `<div class="list-group-item t-${it.kind}" data-idx="${idx}">
+            <div class="d-flex flex-wrap align-items-center trash-row">
+                <input class="form-check-input mt-0" type="checkbox" data-sel aria-label="Selecionar ${esc(it.name)}">
+                <i class="bi ${k.ico} trash-ico"></i>
+                <div class="flex-grow-1" style="min-width: min(12rem, 100%);">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="fw-semibold text-break">${esc(it.name)}</span>
+                        <span class="badge trash-badge rounded-pill">${k.label}</span>
+                        ${it.subs.length ? `<button class="btn btn-sm btn-link p-0 text-decoration-none" data-bs-toggle="collapse" data-bs-target="#trashSubs${idx}">
+                            <i class="bi bi-chevron-down"></i> ${it.subs.length} ${it.kind === 'folder' ? 'notas' : it.kind === 'tasklist' ? 'tarefas' : 'itens'}</button>` : ''}
+                    </div>
+                    <div class="trash-meta text-body-secondary">${it.where ? esc(it.where) + ' · ' : ''}excluído em ${Trash.when(it.deleted_at)} · ${left}</div>
+                </div>
+                <div class="d-flex gap-2 ms-auto">
+                    <button class="btn btn-sm btn-outline-success" data-act="restore"><i class="bi bi-arrow-counterclockwise"></i> Restaurar</button>
+                    <button class="btn btn-sm btn-outline-danger" data-act="purge" title="Excluir pra sempre"><i class="bi bi-x-lg"></i><span class="d-none d-md-inline"> Excluir pra sempre</span></button>
+                </div>
+            </div>${subsHtml(it, idx)}</div>`;
+    }
+
+    function render() {
+        const q = search.value.trim().toLowerCase();
+        document.querySelectorAll('#trashTabs [data-n]').forEach(b => {
+            const n = items.filter(it => !b.dataset.n || TAB_OF[it.kind] === b.dataset.n).length;
+            b.textContent = n || '';
+        });
+        document.querySelectorAll('#trashTabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.f === filter));
+        const shown = items.map((it, idx) => [it, idx]).filter(([it]) => (!filter || TAB_OF[it.kind] === filter)
+            && (!q || it.name.toLowerCase().includes(q) || it.subs.some(s => s.name.toLowerCase().includes(q))));
+        list.innerHTML = shown.map(([it, idx]) => row(it, idx)).join('') ||
+            `<div class="list-group-item text-center text-body-secondary py-4"><i class="bi bi-trash3 fs-3 d-block"></i>${q ? 'Nada encontrado.' : 'Nada aqui.'}</div>`;
+        document.getElementById('trashSelAll').checked = false;
+        document.getElementById('trashEmpty').disabled = !items.length;
+        syncBulk();
+    }
+    const selected = () => [...list.querySelectorAll('[data-sel]:checked')].map(c => items[+c.closest('[data-idx]').dataset.idx]);
+    function syncBulk() {
+        const n = selected().length;
+        document.querySelectorAll('[data-bulk]').forEach(b => b.disabled = !n);
+    }
+
+    async function load() {
+        items = await Trash.list();
+        render();
+    }
+
+    document.getElementById('trashTabs').addEventListener('click', e => {
+        const a = e.target.closest('[data-f]'); if (!a) return;
+        e.preventDefault();
+        filter = a.dataset.f;
+        history.replaceState(null, '', filter ? `?tab=${filter}` : location.pathname);
+        render();
+    });
+    search.addEventListener('input', render);
+    list.addEventListener('change', e => { if (e.target.matches('[data-sel]')) syncBulk(); });
+    document.getElementById('trashSelAll').addEventListener('change', e => {
+        list.querySelectorAll('[data-sel]').forEach(c => c.checked = e.target.checked);
+        syncBulk();
+    });
+    list.addEventListener('click', async e => {
+        const b = e.target.closest('[data-act]'); if (!b) return;
+        const it = items[+b.closest('[data-idx]').dataset.idx];
+        await Trash[b.dataset.act](it.kind, it.id);
+    });
+    document.querySelectorAll('[data-bulk]').forEach(b => b.addEventListener('click', async () => {
+        const sel = selected();
+        if (!sel.length) return;
+        if (b.dataset.bulk === 'purge') {
+            if (!await window.confirmDialog(`Excluir ${sel.length} ${sel.length === 1 ? 'item' : 'itens'} pra sempre? Isso não pode ser desfeito.`,
+                { confirmText: 'Excluir pra sempre' })) return;
+            // em lote: só o que está na lixeira (o que é ativo e só vinculado nunca entra)
+            for (const it of sel) {
+                const plan = await Planner.api('GET', `/api/trash/plan?action=purge&kind=${it.kind}&id=${it.id}`, undefined, { silent: true }).catch(() => null);
+                if (!plan) continue;
+                await Planner.api('POST', '/api/trash/purge', { kind: it.kind, id: it.id,
+                    include: plan.rows.filter(r => r.default === 'act').map(r => ({ kind: r.kind, id: r.id })) });
+            }
+            toast(`${sel.length} ${sel.length === 1 ? 'item excluído' : 'itens excluídos'} pra sempre.`, 'secondary');
+        } else {
+            // em lote: cada um com o que saiu junto dele (mesma ação) + pais obrigatórios
+            for (const it of sel) {
+                const plan = await Planner.api('GET', `/api/trash/plan?action=restore&kind=${it.kind}&id=${it.id}`, undefined, { silent: true }).catch(() => null);
+                if (!plan) continue;
+                await Planner.api('POST', '/api/trash/restore', { kind: it.kind, id: it.id,
+                    include: plan.rows.filter(r => r.default === 'act').map(r => ({ kind: r.kind, id: r.id })) });
+            }
+            toast(`${sel.length} ${sel.length === 1 ? 'item restaurado' : 'itens restaurados'} no lugar de origem.`, 'success');
+        }
+        document.dispatchEvent(new CustomEvent('trash:changed', { detail: { action: b.dataset.bulk } }));
+        Trash.refreshCount();
+    }));
+    document.getElementById('trashEmpty').addEventListener('click', () => Trash.empty());
+    document.addEventListener('trash:changed', load);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) load(); });
+
+    hint();
+    load();
+})();
+</script>
+{% endblock %}

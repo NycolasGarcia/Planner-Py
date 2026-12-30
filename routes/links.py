@@ -24,7 +24,8 @@ from models.project_card import Card
 from models.project_column import Column
 from models.task_list import TaskList
 
-from routes.tasks import _task_is_done, _delete_owned_event
+from routes.tasks import _task_is_done, _drop_deadline
+from services import trash
 from routes.common import json_body
 
 links_bp = Blueprint('links', __name__)
@@ -110,12 +111,8 @@ def _slot_note(obj, db):
     return None
 
 
-def _alive_tl(q):
-    return q.where(TaskList.deleted_at.is_(None))
-
-
 def _alive_project_ids(db):
-    return {p.id for p in db.execute(select(Project).where(Project.deleted_at.is_(None))).scalars()}
+    return {p.id for p in db.execute(select(Project)).scalars()}
 
 
 def _cards_alive(db, where):
@@ -150,17 +147,17 @@ def links_of(db, kind, obj):
         col_note = 'notes_id' if kind == 'note' else 'note_folder_id'
         events = db.execute(select(Event).where(getattr(Event, col_note) == obj.id)).scalars()
         data['evento'] = [_event_item(e) for e in events]
-        tls = db.execute(_alive_tl(select(TaskList).where(getattr(TaskList, col_note) == obj.id))).scalars()
+        tls = db.execute(select(TaskList).where(getattr(TaskList, col_note) == obj.id)).scalars()
         data['tasklist'] = [_tasklist_item(t) for t in tls]
         projs = [_project_item(p) for p in db.execute(
-            select(Project).where(getattr(Project, col_note) == obj.id, Project.deleted_at.is_(None))).scalars()]
+            select(Project).where(getattr(Project, col_note) == obj.id)).scalars()]
         # card sem lista guarda a própria nota; card com lista usa a da
         # lista (essa aparece na seção Tasklists, não duplica aqui)
         cards = _cards_alive(db, (getattr(Card, col_note) == obj.id) & Card.tasklist_id.is_(None))
         data['projeto'] = projs + [_card_item(c, db) for c in cards]
         if kind == 'note':
             f = db.get(NoteFolder, obj.folder_id) if obj.folder_id else None
-            data['pasta'] = _folder_item(f, db) if f and not f.is_system else None
+            data['pasta'] = _folder_item(f, db) if f else None
         else:
             notes = db.execute(select(Note).where(Note.folder_id == obj.id).order_by(Note.order)).scalars()
             data['notas'] = [_note_item(n) for n in notes]
@@ -168,9 +165,9 @@ def links_of(db, kind, obj):
 
     if kind == 'event':
         data['nota'] = _slot_note(obj, db)
-        tl = db.execute(_alive_tl(select(TaskList).where(TaskList.event_id == obj.id))).scalar_one_or_none()
+        tl = db.execute(select(TaskList).where(TaskList.event_id == obj.id)).scalar_one_or_none()
         data['tasklist'] = [_tasklist_item(tl)] if tl else []
-        proj = db.execute(select(Project).where(Project.event_id == obj.id, Project.deleted_at.is_(None))).scalar_one_or_none()
+        proj = db.execute(select(Project).where(Project.event_id == obj.id)).scalar_one_or_none()
         data['projeto'] = [_project_item(proj)] if proj else []
         return data
 
@@ -230,7 +227,7 @@ def _set_note_slot(target, note_kind, note_id):
 
 def _set_prazo(db, owner_kind, owner, event):
     if event is None:
-        _delete_owned_event(db, owner)     # tirar o prazo apaga o evento
+        _drop_deadline(db, owner)          # tirar o prazo manda o evento pra lixeira
         return
     if owner.event_id == event.id:
         return
@@ -240,7 +237,7 @@ def _set_prazo(db, owner_kind, owner, event):
         if other is not None and not (isinstance(other, type(owner)) and other.id == owner.id):
             raise LinkError('Esse evento já é prazo de outro objeto')
     if owner.event_id:
-        _delete_owned_event(db, owner)     # prazo antigo pertencia ao dono
+        _drop_deadline(db, owner)          # prazo antigo pertencia ao dono
     owner.event_id = event.id
 
 
@@ -270,8 +267,6 @@ def apply_link(db, ref_a, ref_b, link=True):
 
     # nota <-> pasta (pertencer à pasta)
     if a_kind == 'note' and b_kind == 'folder':
-        if b.is_system:
-            raise LinkError('A Lixeira não é destino de vínculo', 422)
         if link:
             a.folder_id = b.id
         elif a.folder_id == b.id:
@@ -294,6 +289,7 @@ def apply_link(db, ref_a, ref_b, link=True):
             other = db.execute(select(Card).where(Card.tasklist_id == a.id, Card.id != b.id)).scalar_one_or_none()
             if other:
                 raise LinkError('Essa lista já está em outro card')
+            trash.release_tasklist(db, a.id, b.id)   # card na lixeira que ainda a segurava
             b.tasklist_id = a.id
         elif b.tasklist_id == a.id:
             b.tasklist_id = None

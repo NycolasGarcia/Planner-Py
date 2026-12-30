@@ -1,0 +1,57 @@
+<!-- Lixeira universal: modal de herança (Excluir / Restaurar / Excluir pra
+     sempre) e toast "Desfazer". Lógica em static/js/trash.js (window.Trash). -->
+<style>
+    .t-note, .t-folder { --t: var(--bs-primary); }
+    .t-event   { --t: var(--bs-success); }
+    .t-tasklist, .t-task { --t: var(--bs-danger); }
+    .t-project, .t-column, .t-card { --t: var(--bs-warning); }
+    .trash-ico { color: var(--t); font-size: 1.15rem; width: 1.6rem; text-align: center; flex: 0 0 auto; }
+    .trash-badge { border: 1px solid var(--t); color: var(--t); font-weight: 500; }
+    .inh-row { gap: .5rem .75rem; }
+    .inh-row.is-sub { padding-left: 2.25rem; background: var(--bs-tertiary-bg); font-size: .9rem; }
+    .inh-row .inh-why { font-size: .8rem; }
+    .inh-choice .btn { min-width: 6.5rem; }
+    .inh-row.is-kept .inh-name { opacity: .55; }
+    #trashUndoWrap { z-index: 1090; top: 0; right: 0; }
+</style>
+
+<div class="modal fade" id="trashModal" tabindex="-1" aria-labelledby="trashModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title text-break" id="trashModalTitle"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="px-3 pt-3 pb-2">
+                    <p class="mb-1" id="trashModalLead"></p>
+                    <p class="small text-body-secondary mb-0" id="trashModalSub"></p>
+                </div>
+                <div class="d-flex justify-content-end gap-2 px-3 pb-2 small" id="trashModalQuick">
+                    <button type="button" class="btn btn-link btn-sm p-0" id="trashModalAllAct"></button>
+                    <span class="text-body-secondary">·</span>
+                    <button type="button" class="btn btn-link btn-sm p-0" id="trashModalAllKeep">Manter todos</button>
+                </div>
+                <div class="list-group list-group-flush border-top" id="trashModalList"></div>
+            </div>
+            <div class="modal-footer flex-wrap">
+                <button type="button" class="btn btn-outline-secondary me-auto" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn" id="trashModalMarked"></button>
+                <button type="button" class="btn" id="trashModalAll"></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container position-fixed p-3" id="trashUndoWrap">
+    <div class="toast bg-danger-subtle text-danger-emphasis border-danger-subtle" id="trashUndoToast"
+         style="width: min(30rem, 92vw);" role="status" aria-live="polite" data-bs-delay="7000">
+        <div class="d-flex align-items-center gap-2 p-2 ps-3">
+            <i class="bi bi-trash3"></i>
+            <div class="me-auto small text-break" id="trashUndoText"></div>
+            <button type="button" class="btn btn-sm btn-danger text-nowrap" id="trashUndoBtn">
+                <i class="bi bi-arrow-counterclockwise"></i> Desfazer</button>
+            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Fechar"></button>
+        </div>
+    </div>
+</div>

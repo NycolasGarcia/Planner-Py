@@ -7,6 +7,10 @@ from db.database import SessionLocal
 from models.event import Event
 from models.task_list import TaskList
 from models.project import Project
+from models.note import Note
+from models.note_folder import NoteFolder
+from db.soft_delete import live_id
+from services import trash
 from routes.common import get_or_404, json_body, parse_date, parse_time
 from services.recurrence import apply_recurrence, enforce_anchor, expand_occurrences
 
@@ -61,8 +65,9 @@ def _serialize(event, db=None):
         'recurrence_interval':  event.recurrence_interval,
         'recurrence_weekdays':  [int(x) for x in event.recurrence_weekdays.split(',') if x != ''] if event.recurrence_weekdays else [],
         'recurrence_monthdays': [int(x) for x in event.recurrence_monthdays.split(',') if x != ''] if event.recurrence_monthdays else [],
-        'notes_id':             event.notes_id,
-        'note_folder_id':       event.note_folder_id,
+        # alvo na lixeira = vínculo adormecido (db/soft_delete.py)
+        'notes_id':             live_id(db, Note, event.notes_id) if db is not None else event.notes_id,
+        'note_folder_id':       live_id(db, NoteFolder, event.note_folder_id) if db is not None else event.note_folder_id,
         'created_at':           event.created_at.isoformat() if event.created_at else None,
     }
     if db is not None:
@@ -200,7 +205,9 @@ def update_event(event_id):
 @events_bp.route('/api/events/<int:event_id>', methods=['DELETE'])
 def delete_event(event_id):
     with SessionLocal() as db:
-        event = get_or_404(db, Event, event_id)
-        db.delete(event)
+        # o evento inteiro (duração e recorrências) vai pra lixeira; dono do
+        # prazo fica com o vínculo adormecido (services/trash.py)
+        event = get_or_404(db, Event, event_id, include_deleted=True)
+        trash.delete_with_defaults(db, 'event', event.id)
         db.commit()
         return '', 204

@@ -149,10 +149,8 @@
                 <span class="text-secondary small"><i class="bi bi-list-check"></i> Outras</span>
                 <div class="mt-2" id="otherTaskListsList"></div>
             </div>
-            <div id="trashedTaskListsSection" class="d-none mt-3">
-                <span class="text-secondary small"><i class="bi bi-trash"></i> Lixeira</span>
-                <div class="mt-2" id="trashedTaskListsList"></div>
-            </div>
+            <!-- Lixeira das listas e tarefas (static/js/trash.js) -->
+            <div class="d-none mt-3" data-trash-section="lista"></div>
         </div>
 
     </section>
@@ -346,9 +344,9 @@
     const doneSectionEl = document.getElementById('doneTasksSection');
     const doneListEl = document.getElementById('doneTasksList');
     const rowTemplate = document.getElementById('taskRowTemplate');
-    // Confirmação só pra excluir PERMANENTEMENTE (purge da lixeira), via
-    // window.confirmDialog (common/modals/confirm_modal.html) — mover pra
-    // lixeira é reversível e não pede confirmação.
+    // Excluir passa pela Lixeira universal (window.Trash, static/js/trash.js):
+    // sem vínculos vai direto com o toast "Desfazer"; com vínculos, o modal
+    // de herança decide.
 
     // ---------- Mobile pane switch (mesmo padrão de showMobileList/Editor
     // em Notas: troca classes d-flex/d-none, desktop mostra os 2 juntos). ----------
@@ -564,55 +562,13 @@
         otherSortable = new Sortable(document.getElementById('otherTaskListsList'), opts);
     }
 
-    // Linha reduzida (não o card rico) — item na lixeira não precisa de
-    // barra de progresso/faixa de cor, só restaurar ou apagar de vez.
-    function trashedTasklistRowHtml(tl) {
-        return `<div class="d-flex align-items-center gap-2 border rounded p-2 mb-2" data-id="${tl.id}">
-                    <span class="flex-grow-1 text-truncate small text-muted text-decoration-line-through">${escHtml(tl.name)}</span>
-                    <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0 tl-restore-btn" title="Restaurar">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0 tl-purge-btn" title="Excluir permanentemente">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                </div>`;
-    }
-
-    function renderTrashedTaskLists(list) {
-        const q = tlQuery.trim().toLowerCase();
-        const filtered = q ? list.filter(tl => tl.name.toLowerCase().includes(q)) : list;
-        const container = document.getElementById('trashedTaskListsList');
-        container.innerHTML = filtered.map(trashedTasklistRowHtml).join('');
-        container.querySelectorAll('[data-id]').forEach(row => {
-            const id = parseInt(row.dataset.id, 10);
-            row.querySelector('.tl-restore-btn').addEventListener('click', async () => {
-                await Planner.api('POST', `/api/tasklists/${id}/restore`);
-                loadTaskLists();
-            });
-            row.querySelector('.tl-purge-btn').addEventListener('click', async () => {
-                const tl = filtered.find(t => t.id === id);
-                if (!await window.confirmDialog(`Excluir "${tl.name}" permanentemente? Essa ação não pode ser desfeita.`)) return;
-                await Planner.api('DELETE', `/api/tasklists/${id}`);
-                loadTaskLists();
-            });
-        });
-        // Mesma lógica de visibilidade da lixeira de Notas: "always" sempre
-        // mostra (mesmo vazia depois do filtro de busca), "if-has-items" só
-        // quando sobra algo depois do filtro, "never" nunca.
-        const visibility = SETTINGS['tarefas.lixeira_visibilidade'] || 'if-has-items';
-        const showSection = visibility === 'always' || (visibility === 'if-has-items' && filtered.length > 0);
-        document.getElementById('trashedTaskListsSection').classList.toggle('d-none', !showSection);
-    }
-
     function applyTaskListFilter() {
-        const trashed = currentTaskLists.filter(tl => tl.deleted_at);
-        const pinned = currentTaskLists.filter(tl => tl.is_pinned && !tl.deleted_at);
-        const others = currentTaskLists.filter(tl => !tl.is_pinned && !tl.deleted_at);
+        const pinned = currentTaskLists.filter(tl => tl.is_pinned);
+        const others = currentTaskLists.filter(tl => !tl.is_pinned);
         const pinnedHtml = renderTaskListGroup(document.getElementById('pinnedTaskListsList'), pinned);
         const othersHtml = renderTaskListGroup(document.getElementById('otherTaskListsList'), others);
         document.getElementById('pinnedTaskListsSection').classList.toggle('d-none', !pinnedHtml);
         document.getElementById('otherTaskListsSection').classList.toggle('d-none', !othersHtml);
-        renderTrashedTaskLists(trashed);
         initTaskListSortables();
         renderRankFilters();
         if (priorityOpen) renderPriorityView();
@@ -665,7 +621,7 @@
                 </button>`;
     }
     function renderRankFilters() {
-        const alive = currentTaskLists.filter(tl => !tl.deleted_at);
+        const alive = currentTaskLists;
         const chips = [{ k: 'all', l: 'Todos', c: 'var(--app-accent)', on: 'var(--app-accent-contrast)' },
             ...[1, 2, 3].map(r => ({ k: r, l: PRIO[r].l, c: `var(--bs-${PRIO[r].c})`, on: `var(--on-${PRIO[r].c})` }))];
         const el = document.getElementById('tlRankFilters');
@@ -719,7 +675,7 @@
     }
     function renderPriorityView() {
         buildPriorityView();
-        const alive = currentTaskLists.filter(tl => !tl.deleted_at);
+        const alive = currentTaskLists;
         const tray = alive.filter(tl => !tl.rank && !isDone(tl)).sort(prioSort);
         document.getElementById('prioTray').innerHTML = tray.map(prioCardHtml).join('');
         document.getElementById('prioTrayCount').textContent = tray.length ? `(${tray.length})` : '';
@@ -775,7 +731,7 @@
     function showActivities() {
         hidePriorityView();
         const desktop = window.matchMedia('(min-width: 992px)').matches;
-        const tl = desktop && lastListId && currentTaskLists.find(t => t.id === lastListId && !t.deleted_at);
+        const tl = desktop && lastListId && currentTaskLists.find(t => t.id === lastListId);
         if (tl) { openTaskList(tl.id); return; }
         emptyStateEl.classList.remove('d-none');
         showMobileLists();
@@ -1008,16 +964,26 @@
         flashConfirm(document.querySelector('#taskListSaveBtn i'));
     });
 
-    // Mover pra Lixeira é reversível (restaurar é 1 clique) — sem
-    // confirmação, mesmo padrão de Notas/Projetos.
-    document.getElementById('taskListDeleteBtn').addEventListener('click', async () => {
-        await Planner.api('DELETE', `/api/tasklists/${currentTaskList.id}`);
+    function closeTaskListDetail() {
         currentTaskList = null;
         detailEl.classList.add('d-none');
         detailEl.classList.remove('d-flex');
         emptyStateEl.classList.remove('d-none');
         showMobileLists();
-        loadTaskLists();
+    }
+    // Vai pra Lixeira com as tarefas (e o prazo, se for dela)
+    document.getElementById('taskListDeleteBtn').addEventListener('click', async () => {
+        if (await Trash.remove('tasklist', currentTaskList.id)) closeTaskListDetail();
+    });
+    // Excluir, desfazer ou restaurar (aqui, na Lixeira ou na Multitarefa):
+    // recarrega a sidebar e a lista aberta (se ela saiu, fecha o painel)
+    document.addEventListener('trash:changed', async () => {
+        await loadTaskLists();
+        if (!currentTaskList) return;
+        const tl = await Planner.api('GET', `/api/tasklists/${currentTaskList.id}`).catch(() => null);
+        if (!tl) return closeTaskListDetail();
+        currentTaskList = tl;
+        renderTaskListDetail();
     });
 
     document.getElementById('taskListCompleteAllBtn').addEventListener('click', async () => {
@@ -1084,15 +1050,8 @@
             loadTaskLists(); // atualiza contador/barra de progresso da sidebar
         });
 
-        // Sem modal de confirmação — diferente de excluir a lista inteira
-        // (que leva todas as tasks junto), apagar uma task solta é uma ação
-        // pequena e sem cascata, não precisa da fricção extra de confirmar.
-        node.querySelector('.task-delete-btn').addEventListener('click', async () => {
-            await Planner.api('DELETE', `/api/tasks/${id}`);
-            currentTaskList.tasks = currentTaskList.tasks.filter(t => t.id !== id);
-            applyTaskFilter();
-            loadTaskLists();
-        });
+        // Tarefa solta também vai pra Lixeira (volta pro mesmo lugar da lista)
+        node.querySelector('.task-delete-btn').addEventListener('click', () => Trash.remove('task', id));
     }
 
     document.getElementById('newTaskBtn').addEventListener('click', addTaskFromInput);
@@ -1110,21 +1069,13 @@
         loadTaskLists();
     }
 
-    // Mover pra Lixeira é reversível — sem confirmação, mesmo padrão do
-    // delete de uma lista só (taskListDeleteBtn acima).
+    // Em lote: cada lista com os padrões do modal (sem abrir um por um),
+    // um "Desfazer" só pra todas
     document.getElementById('tlBulkDeleteBtn').addEventListener('click', async () => {
         const ids = [...selectedTlIds];
         if (!ids.length) return;
-        await Planner.api('POST', '/api/tasklists/bulk-delete', { ids });
-        if (currentTaskList && ids.includes(currentTaskList.id)) {
-            currentTaskList = null;
-            detailEl.classList.add('d-none');
-            detailEl.classList.remove('d-flex');
-            emptyStateEl.classList.remove('d-none');
-            showMobileLists();
-        }
+        if (!await Trash.removeMany(ids.map(id => ({ kind: 'tasklist', id })))) return;
         exitTlSelectMode();
-        loadTaskLists();
     });
 
     // Deep-link (mesmo padrão de Notas/Eventos — ver search_bar.html):

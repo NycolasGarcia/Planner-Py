@@ -225,6 +225,21 @@ def _backup_before_rank_deadline_move():
     shutil.copy2(db_path, f"{db_path}.bak-{stamp}")
 
 
+def _backup_before_trash_migration():
+    # Lixeira universal: some a pasta de sistema "Lixeira" de Notas (coluna
+    # note_folders.is_system) e as configs de lixeira por aba. Copia o banco
+    # antes, só enquanto o formato antigo existir.
+    db_path = engine.url.database
+    if not db_path or db_path == ":memory:" or not os.path.exists(db_path):
+        return
+    with engine.connect() as conn:
+        folder_cols = {c[1] for c in conn.execute(text("PRAGMA table_info(note_folders)")).fetchall()}
+    if "is_system" not in folder_cols:
+        return
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    shutil.copy2(db_path, f"{db_path}.bak-{stamp}")
+
+
 def _migrate_rank_deadline_to_tasklist(conn):
     # Prioridade (rank) e prazo (event_id) moram só na TaskList agora. Card
     # mostra o que vem da lista vinculada; Task não tem prioridade própria.
@@ -360,8 +375,6 @@ def _run_migrations():
                                 "updated_at DATETIME")
         _add_column_if_missing(conn, "notes", "deleted_at",
                                 "deleted_at DATETIME")
-        _add_column_if_missing(conn, "note_folders", "is_system",
-                                "is_system BOOLEAN")
         _relax_events_color_nullable(conn)
         _migrate_events_monthday_to_monthdays(conn)
         _add_column_if_missing(conn, "events", "duration_days",
@@ -402,28 +415,79 @@ def _run_migrations():
         _finish_events_drop_task_id(conn)
         _finish_tasks_drop_links(conn)
         _finish_cards_drop_event(conn)
+        # Lixeira universal (db/soft_delete.py): depois do create_all, já com
+        # todas as tabelas no lugar
+        _migrate_trash_columns(conn)
+        _migrate_notes_out_of_system_trash(conn)
+        _migrate_legacy_trash_batches(conn)
+        _migrate_trash_settings(conn)
 
 
-def _seed_lixeira():
-    # Idempotente: cria a pasta de sistema "Lixeira" só se nenhuma pasta
-    # is_system ainda existir. order alto pra não competir com pastas do
-    # usuário nos moves de reordenação normais.
-    with engine.begin() as conn:
-        existing = conn.execute(
-            text("SELECT id FROM note_folders WHERE is_system = 1")
-        ).fetchone()
-        if existing:
-            return
-        max_order = conn.execute(
-            text("SELECT COALESCE(MAX(\"order\"), 0) FROM note_folders")
-        ).scalar()
-        conn.execute(
-            text(
-                'INSERT INTO note_folders (name, color, icon, "order", is_pinned, is_system, created_at) '
-                "VALUES ('Lixeira', 'secondary', 'bi bi-trash', :order, 0, 1, :now)"
-            ),
-            {"order": max_order + 1, "now": utc_now().isoformat(sep=" ")},
-        )
+# Tabelas com lixeira (models com o mixin SoftDelete, db/soft_delete.py)
+TRASH_TABLES = ("notes", "note_folders", "events", "task_lists", "tasks",
+                "projects", "project_columns", "project_cards")
+
+
+def _migrate_trash_columns(conn):
+    for table in TRASH_TABLES:
+        _add_column_if_missing(conn, table, "deleted_at", "deleted_at DATETIME")
+        _add_column_if_missing(conn, table, "trash_batch", "trash_batch VARCHAR")
+
+
+def _migrate_legacy_trash_batches(conn):
+    # Item que já estava na lixeira antes do trash_batch: cada um vira o
+    # próprio lote (a lixeira antiga não levava nada junto). Sem isso, todos
+    # os nulos contariam como "excluídos na mesma ação" ao restaurar.
+    for table in TRASH_TABLES:
+        conn.execute(text(f"UPDATE {table} SET trash_batch = 'legacy-{table}-' || id "
+                          "WHERE deleted_at IS NOT NULL AND trash_batch IS NULL"))
+
+
+def _migrate_notes_out_of_system_trash(conn):
+    # A Lixeira de Notas era uma pasta de sistema (is_system): excluir MOVIA
+    # a nota pra ela e a pasta de origem se perdia. Agora a nota fica onde
+    # está e só ganha deleted_at. As que já estavam na pasta continuam na
+    # lixeira, soltas (a origem não foi guardada), e a pasta some.
+    cols = {c[1] for c in conn.execute(text("PRAGMA table_info(note_folders)")).fetchall()}
+    if "is_system" not in cols:
+        return
+    ids = [r[0] for r in conn.execute(text("SELECT id FROM note_folders WHERE is_system = 1"))]
+    for fid in ids:
+        conn.execute(text("UPDATE notes SET deleted_at = COALESCE(deleted_at, :now), folder_id = NULL "
+                          "WHERE folder_id = :fid"), {"now": utc_now().isoformat(sep=" "), "fid": fid})
+        for table in ("events", "task_lists", "projects", "project_cards"):
+            conn.execute(text(f"UPDATE {table} SET note_folder_id = NULL WHERE note_folder_id = :fid"), {"fid": fid})
+        conn.execute(text("DELETE FROM note_folders WHERE id = :fid"), {"fid": fid})
+    conn.execute(text("ALTER TABLE note_folders DROP COLUMN is_system"))
+
+
+def _migrate_trash_settings(conn):
+    # Lixeira universal: as 3 configs por aba (notas/tarefas/projetos) viram
+    # uma só. Retenção fica com a MAIOR (ninguém perde item antes do que
+    # esperava; "none" antigo = 0, exclui na hora) e a visibilidade com a
+    # mais visível. O widget do Foco vira o "Permitir widgets" geral.
+    rows = dict(conn.execute(text("SELECT key, value FROM settings")).fetchall())
+    old_ret = [rows[k] for k in (f"{m}.lixeira_retencao_dias" for m in ("notas", "tarefas", "projetos")) if k in rows]
+    old_vis = [rows[k] for k in (f"{m}.lixeira_visibilidade" for m in ("notas", "tarefas", "projetos")) if k in rows]
+
+    def put(key, value):
+        if key not in rows:
+            conn.execute(text("INSERT INTO settings (key, value) VALUES (:k, :v)"), {"k": key, "v": value})
+
+    if old_ret:
+        nums = [0 if v == "none" else int(v) for v in old_ret if v == "none" or str(v).isdigit()]
+        never = any(v in ("", "never") for v in old_ret)
+        put("lixeira.retencao_dias", "never" if never else str(max(nums) if nums else 7))
+    if old_vis:
+        rank = ["never", "if-has-items", "always"]
+        put("lixeira.visibilidade", max(old_vis, key=lambda v: rank.index(v) if v in rank else 1))
+    if "foco.widget_tempo" in rows:
+        put("customizacao.widgets", rows["foco.widget_tempo"])
+    conn.execute(text("DELETE FROM settings WHERE key IN (:a1,:a2,:a3,:b1,:b2,:b3,:w)"), {
+        "a1": "notas.lixeira_retencao_dias", "a2": "tarefas.lixeira_retencao_dias",
+        "a3": "projetos.lixeira_retencao_dias", "b1": "notas.lixeira_visibilidade",
+        "b2": "tarefas.lixeira_visibilidade", "b3": "projetos.lixeira_visibilidade",
+        "w": "foco.widget_tempo"})
 
 
 def _seed_focus_timers():
@@ -446,6 +510,6 @@ def init_db():
         # Re-executa para garantir que todos os índices foram criados.
         Base.metadata.create_all(bind=engine)
     _backup_before_rank_deadline_move()
+    _backup_before_trash_migration()
     _run_migrations()
-    _seed_lixeira()
     _seed_focus_timers()

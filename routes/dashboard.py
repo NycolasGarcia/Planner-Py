@@ -49,11 +49,10 @@ def _time(t):
 def dashboard():
     today = date.today()
     with SessionLocal() as db:
-        lixeira = db.execute(select(NoteFolder).where(NoteFolder.is_system.is_(True))).scalars().first()
+        # itens na lixeira já ficam de fora (filtro global, db/soft_delete.py)
         # colunas/cards/listas/tarefas em lote (sem N+1, ver _load_projects)
-        projects, _refs = _load_projects(db, select(Project).where(Project.deleted_at.is_(None)))
-        lists = db.execute(select(TaskList).options(selectinload(TaskList.tasks))
-                           .where(TaskList.deleted_at.is_(None))).scalars().all()
+        projects, _refs = _load_projects(db, select(Project))
+        lists = db.execute(select(TaskList).options(selectinload(TaskList.tasks))).scalars().all()
 
         # card de cada lista: lista anexada a card mostra o projeto como contexto
         card_of_list = {}
@@ -169,9 +168,7 @@ def dashboard():
         proj_data = [_serialize_project(p, db) for p in proj_sorted[:6]]
 
         # ── Notas e Tarefas recentes ────────────────────────────────────
-        note_q = select(Note).where(Note.deleted_at.is_(None))
-        if lixeira:
-            note_q = note_q.where((Note.folder_id.is_(None)) | (Note.folder_id != lixeira.id))
+        note_q = select(Note)
         notes = db.execute(note_q.order_by(Note.updated_at.desc().nullslast()).limit(5)).scalars().all()
         recent_lists = sorted(lists, key=lambda tl: tl.updated_at or tl.created_at, reverse=True)[:RECENT_LISTS]
 

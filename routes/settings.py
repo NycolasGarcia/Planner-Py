@@ -15,6 +15,13 @@ DEFAULT_SETTINGS = {
     'customizacao.resolucao':       '1280x720',
     'customizacao.orientacao':      'horizontal',
     'customizacao.fonte':           'default',
+    'customizacao.widgets':         'true',    # timer do Foco e contador da Lixeira na barra lateral
+    # Lixeira universal (services/trash.py)
+    'lixeira.retencao_dias':        '7',       # dias; '0' = exclui na hora; 'never' = nunca apaga
+    'lixeira.visibilidade':         'if-has-items',   # 'never' | 'if-has-items' | 'always'
+    'lixeira.ao_restaurar':         'ask',     # 'ask' (modal) | 'all' | 'item'
+    'lixeira.ao_excluir':           'ask',
+    'lixeira.notificacoes':         'true',    # toast "Desfazer" ao excluir
     'dashboard.tema':               'bland',   # 'bland' | 'colorful' | 'accent'
     'notas.folders_open_default': 'false',
     'notas.preview_font_size':    '16',
@@ -23,8 +30,6 @@ DEFAULT_SETTINGS = {
     'notas.default_sort':         'manual-asc',  # mesmas opções de templates/common/sort_menu.html
     'notas.render_accent':        'secondary',
     'notas.toolbar_position':     'auto',
-    'notas.lixeira_visibilidade':  'if-has-items',
-    'notas.lixeira_retencao_dias': '7',
     'eventos.formato_data':          'dmy',
     'eventos.formato_hora':          '24h',  # '24h' | 'ampm'
     'eventos.ano_completo':          'true',
@@ -41,17 +46,12 @@ DEFAULT_SETTINGS = {
     'tarefas.contador':           'absoluto',  # 'absoluto' (x/y) | 'percentual' (x%) | 'nenhum'
     'tarefas.exibir_concluidas':  'true',
     'tarefas.ordenacao_padrao':   'manual-asc',
-    'tarefas.lixeira_visibilidade': 'if-has-items',
-    'tarefas.lixeira_retencao_dias': '7',
     'projetos.exibir_progresso':      'true',
     'projetos.max_colunas':           '6',
     'projetos.colunas_iniciais':      '3',
-    'projetos.lixeira_visibilidade':  'if-has-items',
-    'projetos.lixeira_retencao_dias': '7',
     'foco.tempo_trabalho':        '25',   # minutos
     'foco.descanso_curto':        '5',
     'foco.descanso_longo':        '15',
-    'foco.widget_tempo':          'true',
     'foco.alarmes':               'true',   # som junto da notificação
     'foco.notificacoes':          'true',
     # Painéis laterais (static/js/side_panels.js)
@@ -79,6 +79,7 @@ SHORTCUT_GROUPS = [
             ('aba.grafos',    'Grafos',        'Ctrl+7'),
             ('aba.config',    'Configurações', 'Ctrl+8'),
             ('aba.perfil',    'Perfil',        'Ctrl+9'),
+            ('aba.lixeira',   'Lixeira',       'Ctrl+0'),
         ]),
         ('rapido', 'Conteúdo rápido', [
             ('rapido.busca',   'Pesquisar',                     'Ctrl+K'),
@@ -155,10 +156,16 @@ def get_int(db, key, minimum=None):
     return max(minimum, value) if minimum is not None else value
 
 
-def trash_retention_days(db, modulo):
-    # modulo: 'notas' | 'tarefas' | 'projetos'. None = sem lixeira (exclui na hora).
-    key = f'{modulo}.lixeira_retencao_dias'
-    return None if get_setting(db, key) == 'none' else get_int(db, key)
+def trash_retention_days(db):
+    # Lixeira universal: dias que um item fica na lixeira. 0 = não passa por
+    # ela (exclui na hora); None = nunca apaga sozinho.
+    value = get_setting(db, 'lixeira.retencao_dias')
+    if value == 'never':
+        return None
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return int(DEFAULT_SETTINGS['lixeira.retencao_dias'])
 
 
 def get_settings_dict():

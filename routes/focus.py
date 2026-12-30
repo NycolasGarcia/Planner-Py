@@ -81,7 +81,7 @@ def _state(db, settings=None):
         'proxima_duracao_s': _duracao_s(settings, proxima),
         'ciclos': ciclos, 'repeticoes': repeticoes,
         'fases': {k: {'rotulo': v['rotulo'], 'icone': v['icone'], 'duracao_s': _duracao_s(settings, k)} for k, v in FASES.items()},
-        'widget': settings.get('foco.widget_tempo', 'true') == 'true',
+        'widget': settings.get('customizacao.widgets', 'true') == 'true',
     }
 
 

@@ -98,6 +98,7 @@
         'aba.inicio': go('/'), 'aba.notas': go('/notes'), 'aba.eventos': go('/events'),
         'aba.tarefas': go('/tasks'), 'aba.projetos': go('/projects'), 'aba.foco': go('/focus'),
         'aba.grafos': go('/graph'), 'aba.config': go('/settings'), 'aba.perfil': go('/profile'),
+        'aba.lixeira': go('/trash'),
         'rapido.busca': () => {
             const m = document.getElementById('searchModal');
             if (!m || !window.bootstrap) return false;

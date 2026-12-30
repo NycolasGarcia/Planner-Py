@@ -181,10 +181,8 @@
                 <div class="mt-1" id="othersLooseList" data-folder-id="" data-pinned-zone="false"></div>
             </div>
 
-            <div id="lixeiraSection" class="d-none mt-3">
-                <span class="text-secondary small"><i class="bi bi-trash"></i> Lixeira</span>
-                <div class="mt-2" id="lixeiraList"></div>
-            </div>
+            <!-- Lixeira das notas e pastas (static/js/trash.js) -->
+            <div class="d-none mt-3" data-trash-section="nota"></div>
 
         </div>
     </section>
@@ -359,7 +357,6 @@
     let sortBy        = _defaultSortBy;
     let sortDir        = _defaultSortDir || 'asc';
     let allFolders          = [];
-    let lixeiraId           = null;
     let expandedFolderIds   = new Set();
     let viewFolderId        = null;   // pasta aberta na Visão de pasta
 
@@ -619,11 +616,9 @@
         const notesHtml = isOpen
             ? `<div class="ps-3 mt-1 folder-notes-sublist" id="folder-notes-${folder.id}" data-folder-id="${folder.id}">${notes.map(noteCardHtml).join('')}</div>`
             : '';
-        // Lixeira é protegida: sem lápis de edição (não pode renomear/reicone
-        // a pasta de sistema — só chega lá via "Excluir" numa nota).
         // Atalhos na própria linha: nova nota dentro da pasta e fixar.
         // Editar nome/cor/ícone é no cabeçalho da Visão de pasta (2 cliques).
-        const editBtn = folder.is_system ? '' : `
+        const editBtn = `
                         <div class="folder-row-actions d-flex align-items-center gap-1 flex-shrink-0">
                             <button type="button" class="btn btn-sm btn-${color}" data-folder-newnote="${folder.id}" title="Nova nota nesta pasta" aria-label="Nova nota nesta pasta">
                                 <i class="bi bi-plus-lg"></i>
@@ -648,63 +643,16 @@
                 </div>`;
     }
 
-    // Linha reduzida (igual Tasks/Projects) — item na lixeira não abre pra
-    // edição, só restaura ou apaga de vez. Sem cor (outline-${color} some
-    // junto com a nota da lista principal), só o ícone pra reconhecer.
-    function trashedNoteRowHtml(note) {
-        const icon = note.icon || 'bi-file-text';
-        return `<div class="d-flex align-items-center gap-2 border rounded p-2 mb-2" data-id="${note.id}">
-                    <i class="${escHtml(icon)} text-muted flex-shrink-0"></i>
-                    <span class="flex-grow-1 text-truncate small text-muted text-decoration-line-through">${escHtml(note.title)}</span>
-                    <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0" data-restore-note="${note.id}" title="Restaurar">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" data-purge-note="${note.id}" title="Excluir permanentemente">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                </div>`;
-    }
-
-    function renderTrashedNotes(trashed) {
-        const visibility = SETTINGS['notas.lixeira_visibilidade'] || 'if-has-items';
-        const shouldShow = visibility === 'always' || (visibility === 'if-has-items' && trashed.length > 0);
-        const list = document.getElementById('lixeiraList');
-        list.innerHTML = shouldShow ? trashed.map(trashedNoteRowHtml).join('') : '';
-        document.getElementById('lixeiraSection').classList.toggle('d-none', !shouldShow);
-
-        list.querySelectorAll('[data-restore-note]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                // Restaurar sempre solta a nota na raiz (sem pasta) — a
-                // Lixeira não guarda qual era a pasta original (mesmo
-                // comportamento de antes, só mudou a lista que chama isso).
-                await Planner.api('PUT', '/api/notes/' + btn.dataset.restoreNote, { folder_id: null });
-                loadNotes();
-            });
-        });
-        list.querySelectorAll('[data-purge-note]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const note = trashed.find(n => String(n.id) === btn.dataset.purgeNote);
-                openDeleteModal(
-                    `Excluir "${note.title}" permanentemente? Essa ação não pode ser desfeita.`,
-                    async () => {
-                        await Planner.api('DELETE', '/api/notes/' + btn.dataset.purgeNote);
-                        loadNotes();
-                    }
-                );
-            });
-        });
-    }
-
     let _folderClickTimer = null;
     function wireFolderControls() {
         document.querySelectorAll('[data-folder-toggle]').forEach(btn => {
             const id = parseInt(btn.dataset.folderToggle);
             btn.addEventListener('click', (ev) => {
-                // 1 clique abre/fecha; 2 cliques abre a Visão de pasta (a
-                // Lixeira não tem visão própria). O atraso separa os dois.
+                // 1 clique abre/fecha; 2 cliques abre a Visão de pasta. O
+                // atraso separa os dois.
                 clearTimeout(_folderClickTimer);
                 if (ev.detail >= 2) {
-                    if (id !== lixeiraId) openFolderView(id);
+                    openFolderView(id);
                     return;
                 }
                 _folderClickTimer = setTimeout(() => {
@@ -739,9 +687,7 @@
             }
         }
 
-        // Lixeira nunca entra no agrupamento normal (Fixadas/Outros) — tem
-        // seção própria, renderizada por último, condicionada ao setting.
-        const visibleFolders = allFolders.filter(f => !f.is_system);
+        const visibleFolders = allFolders;
 
         const pinnedFolderIds = new Set(
             visibleFolders
@@ -794,16 +740,6 @@
         document.getElementById('pinnedSection').classList.toggle('d-none', !pinnedHtml);
         document.getElementById('othersSection').classList.toggle('d-none', !othersHtml);
 
-        // ── Lixeira ──────────────────────────────────────────────────────
-        // Igual Tasks/Projects: lista plana, sem accordion de pasta — a
-        // pasta de sistema continua existindo por baixo (storage), só não
-        // é mais renderizada com o mesmo componente das pastas normais.
-        const lixeira = allFolders.find(f => f.is_system);
-        const trashNotes = lixeira
-            ? sortNotes(notesByFolder.get(lixeira.id) || []).filter(n => noteMatchesQuery(n, q))
-            : [];
-        renderTrashedNotes(trashNotes);
-
         wireNoteCardClicks();
         wireFolderControls();
         initDragAndDrop(!!q);
@@ -814,8 +750,6 @@
     // (Fixadas/Outras) e o sublist de toda pasta ABERTA — é isso que permite
     // arrastar uma nota de uma pasta pra outra, ou pra dentro/fora de
     // qualquer uma. Pasta fechada não é alvo (v1 simples: abre primeiro).
-    // Lixeira fica de fora de propósito — não reordena, não recebe drop
-    // (o endpoint de reorder rejeita mover nota pra lá, igual o PUT já fazia).
     // "folders": grupo compartilhado entre as 2 seções — cruzar de Fixadas
     // pra Outras (ou vice-versa) fixa/desfixa a pasta (onFolderDragEnd),
     // mesmo gesto que as notas soltas já tinham.
@@ -985,8 +919,6 @@
         noteSortables = [];
         folderSortables = [];
 
-        // Lixeira excluída de propósito: só pega os sublists dentro das
-        // duas seções normais, nunca #lixeiraList.
         const noteContainers = [
             document.getElementById('pinnedLooseList'),
             document.getElementById('othersLooseList'),
@@ -1031,8 +963,7 @@
     }
 
     // ── Folder picker modal (compartilhado por nota única e bulk) ─────────
-    // Lixeira nunca é destino manual — só se chega lá via "Excluir". Ordenado
-    // A-Z pra achar rápido numa lista longa de pastas.
+    // Ordenado A-Z pra achar rápido numa lista longa de pastas.
     function folderPickerItemsHtml(query) {
         const q = (query || '').trim().toLowerCase();
         const items = [];
@@ -1040,7 +971,7 @@
             items.push('<button type="button" class="list-group-item list-group-item-action" data-note-folder="">Sem pasta</button>');
         }
         allFolders
-            .filter(f => !f.is_system && (!q || f.name.toLowerCase().includes(q)))
+            .filter(f => !q || f.name.toLowerCase().includes(q))
             .sort((a, b) => a.name.localeCompare(b.name))
             .forEach(f => {
                 const color = colorOrAccent(f.color);
@@ -1080,7 +1011,6 @@
 
     async function loadFolders() {
         allFolders = await Planner.api('GET', '/api/note-folders');
-        lixeiraId  = allFolders.find(f => f.is_system)?.id ?? null;
         const openByDefault = SETTINGS['notas.folders_open_default'] === 'true';
         allFolders.forEach(f => {
             // Só decide o estado inicial (aberta/fechada) na primeira vez que
@@ -1186,34 +1116,42 @@
         _lastSavedTitle = title;
     }
 
-    // Confirmação padrão do app (common/modals/confirm_modal.html)
-    async function openDeleteModal(msg, action) {
-        if (await window.confirmDialog(msg)) action();
-    }
-
-    async function deleteNote() {
-        if (currentNoteId) {
-            await Planner.api('DELETE', '/api/notes/' + currentNoteId);
-        }
+    function closeNoteEditor() {
         currentNoteId = null;
         noteAutosave.reset();
         document.getElementById('noteEditor').classList.add('d-none');
         document.getElementById('noteEmptyState').classList.remove('d-none');
         showMobileList();
-        await loadNotes();
+    }
+
+    // Lixeira universal (window.Trash): sem vínculos vai direto com o toast
+    // "Desfazer"; com vínculos, o modal de herança decide. Nota nova ainda
+    // sem id só fecha o editor.
+    async function deleteNote() {
+        if (currentNoteId) {
+            await saveIfDirty();
+            if (!await Trash.remove('note', currentNoteId)) return;
+        }
+        closeNoteEditor();
     }
 
     async function doBulkDelete(ids) {
-        await Promise.all(ids.map(id => Planner.api('DELETE', '/api/notes/' + id)));
-        if (ids.includes(currentNoteId)) {
-            currentNoteId = null;
-            noteAutosave.reset();
-            document.getElementById('noteEditor').classList.add('d-none');
-            document.getElementById('noteEmptyState').classList.remove('d-none');
-            showMobileList();
-        }
+        if (!await Trash.removeMany(ids.map(id => ({ kind: 'note', id })))) return;
+        if (ids.includes(currentNoteId)) closeNoteEditor();
         exitSelectMode();
     }
+
+    // Excluir, desfazer ou restaurar (aqui, na Lixeira ou na Multitarefa):
+    // recarrega a lista; a nota/pasta aberta que saiu fecha
+    document.addEventListener('trash:changed', async () => {
+        await loadFolders();
+        await loadNotes();
+        if (currentNoteId && !allNotes.some(n => n.id === currentNoteId)) closeNoteEditor();
+        if (viewFolderId) {
+            if (allFolders.some(f => f.id === viewFolderId)) renderFolderView();
+            else { hideFolderView(); document.getElementById('noteEmptyState').classList.remove('d-none'); showMobileList(); }
+        }
+    });
 
     // ── Event listeners ───────────────────────────────────────────────────
 
@@ -1247,12 +1185,6 @@
     document.getElementById('noteSaveBtn').addEventListener('click', saveNote);
 
 
-    // Permanente quando a nota já está na Lixeira (2º delete) ou quando a
-    // retenção está configurada como "nenhum" (Lixeira efetivamente off).
-    function isPermanentDelete(folderId) {
-        return folderId === lixeiraId || SETTINGS['notas.lixeira_retencao_dias'] === 'none';
-    }
-
     // Modal de vínculo universal (templates/common/modals/link_modal.html).
     // Nota nova ainda sem id: salva antes, pra ter o que vincular.
     document.getElementById('noteLinkBtn').addEventListener('click', async () => {
@@ -1271,16 +1203,7 @@
         });
     });
 
-    // Mover pra Lixeira é reversível (restaurar é 1 clique) — só pede
-    // confirmação quando é de fato permanente (já na Lixeira, ou retenção
-    // "nenhum").
-    document.getElementById('noteDeleteBtn').addEventListener('click', () => {
-        if (isPermanentDelete(currentFolderId)) {
-            openDeleteModal('Excluir permanentemente esta nota? Essa ação não pode ser desfeita.', deleteNote);
-        } else {
-            deleteNote();
-        }
-    });
+    document.getElementById('noteDeleteBtn').addEventListener('click', deleteNote);
 
     async function downloadNote() {
         await saveIfDirty();
@@ -1305,12 +1228,7 @@
     document.getElementById('bulkDeleteBtn').addEventListener('click', () => {
         const ids = [...selectedIds];
         if (!ids.length) return;
-        const permanent = ids.every(id => isPermanentDelete(allNotes.find(n => n.id === id)?.folder_id));
-        if (permanent) {
-            openDeleteModal(`Excluir ${ids.length} nota(s) permanentemente? Essa ação não pode ser desfeita.`, () => doBulkDelete(ids));
-        } else {
-            doBulkDelete(ids);
-        }
+        doBulkDelete(ids);
     });
 
     async function bulkDownload() {
@@ -1554,7 +1472,7 @@
 
     async function openFolderView(id) {
         const folder = allFolders.find(f => f.id === id);
-        if (!folder || folder.is_system) return;
+        if (!folder) return;
         await saveIfDirty();
         viewFolderId = id;
         currentNoteId = null;
@@ -1658,18 +1576,7 @@
             renderFolderView();
         }));
         grid.querySelectorAll('[data-fv-del]').forEach(b => b.addEventListener('click', async () => {
-            const id = parseInt(b.dataset.fvDel);
-            const note = allNotes.find(n => n.id === id);
-            if (isPermanentDelete(note?.folder_id)) {
-                openDeleteModal('Excluir permanentemente esta nota? Essa ação não pode ser desfeita.', async () => {
-                    await Planner.api('DELETE', '/api/notes/' + id);
-                    await loadNotes(); renderFolderView();
-                });
-                return;
-            }
-            await Planner.api('DELETE', '/api/notes/' + id);   // vai pra Lixeira
-            await loadNotes();
-            renderFolderView();
+            await Trash.remove('note', parseInt(b.dataset.fvDel));   // trash:changed redesenha
         }));
 
         // Arrastar: "Nova nota" fica fora (ninguém passa na frente dela) e
@@ -1730,17 +1637,11 @@
             onChange: async () => { await loadFolders(); await loadNotes(); if (viewFolderId === id) renderFolderView(); },
         });
     });
-    // Apaga a pasta na hora (as notas ficam sem pasta, sem risco de perda)
+    // Pasta vai pra Lixeira com as notas dela (voltam juntas)
     document.getElementById('fvDeleteBtn').addEventListener('click', async () => {
         const id = viewFolderId;
         if (!id) return;
-        await Planner.api('DELETE', '/api/note-folders/' + id);
-        expandedFolderIds.delete(id);
-        hideFolderView();
-        document.getElementById('noteEmptyState').classList.remove('d-none');
-        showMobileList();
-        await loadFolders();
-        await loadNotes();
+        if (await Trash.remove('folder', id)) expandedFolderIds.delete(id);   // trash:changed fecha a visão
     });
     document.getElementById('fvBackBtn').addEventListener('click', () => {
         hideFolderView();

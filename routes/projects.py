@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from flask import Blueprint, render_template, request, jsonify
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
@@ -15,12 +13,12 @@ from models.settings import Setting
 
 from models.note_folder import NoteFolder
 from routes.tasks import (
-    _apply_deadline, _serialize_deadline, _delete_owned_event, _task_is_done,
-    _trash_or_delete_tasklist, _tl_trash_retention_days, _prefetch,
+    _apply_deadline, _serialize_deadline, _drop_deadline, _task_is_done, _prefetch,
 )
 from routes.common import get_or_404, json_body
-from routes.settings import get_int, trash_retention_days
-from db.clock import utc_now
+from routes.settings import get_int
+from db.soft_delete import live_id
+from services import trash
 
 projects_bp = Blueprint('projects', __name__)
 
@@ -68,8 +66,9 @@ def _serialize_card(card, db):
         'name':          name,
         'description':   card.description,
         'rank':          rank,
-        'notes_id':      notes_id,
-        'note_folder_id': note_folder_id,
+        # alvo na lixeira = vínculo adormecido (db/soft_delete.py)
+        'notes_id':      live_id(db, Note, notes_id),
+        'note_folder_id': live_id(db, NoteFolder, note_folder_id),
         'deadline':      _serialize_deadline(event),
         'tasklist_id':   card.tasklist_id if _active_tasklist(db, card) else None,
         'task_progress': task_progress,
@@ -86,7 +85,7 @@ def _serialize_column(column, db, include_cards=False):
         'description': column.description,
         'color':       column.color,
         'icon':        column.icon,
-        'notes_id':    column.notes_id,
+        'notes_id':    live_id(db, Note, column.notes_id),
         'order':       column.order,
         'card_count':  len(column.cards),
     }
@@ -109,7 +108,7 @@ def _project_aggregate_ids(project, db):
 
     def add_slot(notes_id, folder_id, column_id=None):
         found = []
-        if notes_id:
+        if live_id(db, Note, notes_id):
             found.append((notes_id, None))
         if folder_id:
             folder = db.get(NoteFolder, folder_id)
@@ -172,8 +171,8 @@ def _serialize_project(project, db, include_columns=False):
         'color':          project.color,
         'icon':           project.icon,
         'is_pinned':      project.is_pinned,
-        'notes_id':       project.notes_id,
-        'note_folder_id': project.note_folder_id,
+        'notes_id':       live_id(db, Note, project.notes_id),
+        'note_folder_id': live_id(db, NoteFolder, project.note_folder_id),
         'note_title':     note.title if note else None,
         'deadline':       _serialize_deadline(event),
         'deleted_at':     project.deleted_at.isoformat() if project.deleted_at else None,
@@ -272,16 +271,14 @@ def _apply_card_fields(db, card, data):
                 card.note_folder_id = None
 
     if 'tasklist_id' in data:
+        if data['tasklist_id']:
+            trash.release_tasklist(db, data['tasklist_id'], card.id)
         card.tasklist_id = data['tasklist_id']
     if 'column_id' in data:
         card.column_id = data['column_id']
 
 
-# ---------- Lixeira (só Project — Column/Card são exclusão direta) ----------
-
-def _project_trash_retention_days(db):
-    return trash_retention_days(db, 'projetos')
-
+# ---------- Configurações de projeto ----------
 
 def _project_max_colunas(db):
     return get_int(db, 'projetos.max_colunas')
@@ -293,73 +290,11 @@ def _project_colunas_iniciais(db):
     return get_int(db, 'projetos.colunas_iniciais', minimum=0)
 
 
-def _delete_card_cascade(db, card, tl_retention):
-    # Por definição: apagar um card leva a tasklist vinculada junto (e, por
-    # tabela, o prazo dela) — mesmo mecanismo de lixeira do delete direto
-    # de TaskList (ver routes/tasks.py _trash_or_delete_tasklist), não é
-    # hard-delete direto. Só cuida do EFEITO COLATERAL aqui — apagar a
-    # linha do card em si continua responsabilidade de quem chama (delete
-    # direto ou cascade ORM de Column/Project), igual já era antes.
-    # Zera tasklist_id ANTES de mexer na TaskList (com flush): mesma
-    # pegadinha de FK do _delete_owned_event — se a tasklist já estiver na
-    # lixeira (hard-delete de verdade), o card ainda apontando pra ela
-    # quebra com FOREIGN KEY constraint.
-    tl = card.task_list
-    if tl:
-        card.tasklist_id = None
-        db.flush()
-        _trash_or_delete_tasklist(db, tl, tl_retention)
-
-
-def _delete_project_cascade_events(db, project):
-    # Cascade ORM (Project -> Column -> Card) apaga as linhas de Column/Card
-    # — mas Card precisa do tratamento manual de _delete_card_cascade pro
-    # Event próprio E a TaskList vinculada não virarem lixo solto.
-    tl_retention = _tl_trash_retention_days(db)
-    for column in project.columns:
-        for card in list(column.cards):
-            _delete_card_cascade(db, card, tl_retention)
-
-
-def _purge_expired_project_trash(db):
-    # Mesmo motivo do purge de TaskList (routes/tasks.py): cascade real só
-    # dispara em delete OBJETO A OBJETO, nunca num DELETE em massa direto
-    # na tabela — teria Column/Card órfã sobrando senão.
-    retention = _project_trash_retention_days(db)
-    query = select(Project).where(Project.deleted_at.isnot(None))
-    if retention is not None:
-        cutoff = utc_now() - timedelta(days=retention)
-        query = query.where(Project.deleted_at < cutoff)
-    rows = db.execute(query).scalars().all()
-    for project in rows:
-        _delete_project_cascade_events(db, project)
-        db.delete(project)
-    if rows:
-        db.commit()
-
-
-def _trash_or_delete_project(db, project, retention):
-    # Já estava na lixeira (delete de novo = permanente) ou retenção
-    # "nenhum": apaga de verdade agora. Senão, manda pra lixeira — columns/
-    # cards ficam intocados (só o Project ganha deleted_at), só o prazo
-    # PRÓPRIO do projeto é apagado já (mesma lógica de TaskList: não fica
-    # pendurado ativo no calendário enquanto o projeto está descartado).
-    already_trashed = project.deleted_at is not None
-    if already_trashed or retention is None:
-        _delete_project_cascade_events(db, project)
-        _delete_owned_event(db, project)
-        db.delete(project)
-    else:
-        _delete_owned_event(db, project)
-        project.deleted_at = utc_now()
-
-
 # ---------- Projects ----------
 
 @projects_bp.route('/api/projects', methods=['GET'])
 def list_projects():
     with SessionLocal() as db:
-        _purge_expired_project_trash(db)
         rows, _refs = _load_projects(db, select(Project))
         rows.sort(key=lambda p: (not p.is_pinned, p.name.lower()))
         return jsonify([_serialize_project(p, db) for p in rows])
@@ -412,8 +347,10 @@ def update_project(project_id):
 @projects_bp.route('/api/projects/<int:project_id>', methods=['DELETE'])
 def delete_project(project_id):
     with SessionLocal() as db:
-        project = get_or_404(db, Project, project_id)
-        _trash_or_delete_project(db, project, _project_trash_retention_days(db))
+        # lixeira com colunas/cards (travados) e, por padrão, prazo e listas
+        # dos cards; já na lixeira = pra sempre (services/trash.py)
+        project = get_or_404(db, Project, project_id, include_deleted=True)
+        trash.delete_with_defaults(db, 'project', project.id)
         db.commit()
         return '', 204
 
@@ -421,8 +358,8 @@ def delete_project(project_id):
 @projects_bp.route('/api/projects/<int:project_id>/restore', methods=['POST'])
 def restore_project(project_id):
     with SessionLocal() as db:
-        project = get_or_404(db, Project, project_id)
-        project.deleted_at = None
+        project = get_or_404(db, Project, project_id, include_deleted=True)
+        trash.restore_with_defaults(db, 'project', project.id)
         db.commit()
         db.refresh(project)
         return jsonify(_serialize_project(project, db))
@@ -474,14 +411,9 @@ def update_column(column_id):
 @projects_bp.route('/api/columns/<int:column_id>', methods=['DELETE'])
 def delete_column(column_id):
     with SessionLocal() as db:
-        column = get_or_404(db, Column, column_id)
-        # Cascade ORM apaga os Cards da coluna (models/project_column.py) —
-        # tasklists vinculadas a eles vão junto pra Lixeira de Tasks, ver
-        # _delete_card_cascade.
-        tl_retention = _tl_trash_retention_days(db)
-        for card in list(column.cards):
-            _delete_card_cascade(db, card, tl_retention)
-        db.delete(column)
+        # lixeira com os cards (travados) e, por padrão, as listas deles
+        column = get_or_404(db, Column, column_id, include_deleted=True)
+        trash.delete_with_defaults(db, 'column', column.id)
         db.commit()
         return '', 204
 
@@ -527,6 +459,8 @@ def create_card(column_id):
         max_order = db.execute(
             select(func.coalesce(func.max(Card.order), -1)).where(Card.column_id == column_id)
         ).scalar()
+        if tasklist_id:
+            trash.release_tasklist(db, tasklist_id)   # card na lixeira que ainda a segurava
         card = Card(name=name, column_id=column_id, order=max_order + 1, tasklist_id=tasklist_id)
         try:
             rest = {k: v for k, v in data.items() if k not in ('name', 'tasklist_id')}
@@ -562,9 +496,9 @@ def update_card(card_id):
 @projects_bp.route('/api/cards/<int:card_id>', methods=['DELETE'])
 def delete_card(card_id):
     with SessionLocal() as db:
-        card = get_or_404(db, Card, card_id)
-        _delete_card_cascade(db, card, _tl_trash_retention_days(db))
-        db.delete(card)
+        # lixeira com a lista dele por padrão, sem cortar o vínculo
+        card = get_or_404(db, Card, card_id, include_deleted=True)
+        trash.delete_with_defaults(db, 'card', card.id)
         db.commit()
         return '', 204
 

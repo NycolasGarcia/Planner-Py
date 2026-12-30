@@ -2,10 +2,12 @@ from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date
 from sqlalchemy.orm import relationship
 
 from db.base import Base
+from db.soft_delete import SoftDelete
 from db.clock import utc_now
 
 
-class Task(Base):
+class Task(SoftDelete, Base):
+    # deleted_at/trash_batch: lixeira (db/soft_delete.py)
     __tablename__ = "tasks"
 
     id = Column(Integer, primary_key=True, index=True)

@@ -4,7 +4,7 @@ import webbrowser
 import webview
 
 from flask import Flask, render_template, redirect, url_for
-from routes import common_bp, events_bp, tasks_bp, projects_bp, notes_bp, focus_bp, graph_bp, cloud_bp, settings_bp, profile_bp, links_bp, dashboard_bp
+from routes import common_bp, events_bp, tasks_bp, projects_bp, notes_bp, focus_bp, graph_bp, cloud_bp, settings_bp, profile_bp, links_bp, dashboard_bp, trash_bp
 from routes.settings import get_settings_dict
 from db.init_db import init_db
 
@@ -58,6 +58,7 @@ app.register_blueprint(settings_bp)
 app.register_blueprint(profile_bp)
 app.register_blueprint(links_bp)
 app.register_blueprint(dashboard_bp)
+app.register_blueprint(trash_bp)    # Lixeira universal (services/trash.py)
 
 
 _app_booted = {'done': False}

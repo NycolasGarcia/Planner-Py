@@ -2,10 +2,12 @@ from sqlalchemy import Column, Integer, String, Boolean, Date, DateTime, Time, F
 from sqlalchemy.orm import relationship
 
 from db.base import Base
+from db.soft_delete import SoftDelete
 from db.clock import utc_now
 
 
-class Event(Base):
+class Event(SoftDelete, Base):
+    # deleted_at/trash_batch: lixeira (db/soft_delete.py)
     __tablename__ = "events"
     DESCRIPTION_MAX = 200
 

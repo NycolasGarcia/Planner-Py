@@ -697,15 +697,17 @@
         });
     });
 
-    // Evento não tem lixeira (ver routes/events.py delete_event) — mas,
-    // igual o resto do app, também não pede mais confirmação pra apagar.
+    // Vai pra Lixeira (série inteira); com vínculos, o modal de herança decide.
     document.getElementById('eventDeleteBtn').addEventListener('click', async () => {
         if (!currentEventId) return;
-        await Planner.api('DELETE', `/api/events/${currentEventId}`);
+        if (!await Trash.remove('event', currentEventId)) return;
         resetForm(focusedDate);
+        showPane('calendar');
+    });
+    // Excluir, desfazer ou restaurar (aqui ou na Multitarefa): recarrega
+    document.addEventListener('trash:changed', () => {
         calendar.refetchEvents();
         renderAgenda(focusedDate);
-        showPane('calendar');
     });
 
     // ── Calendário (FullCalendar) ────────────────────────────────────────

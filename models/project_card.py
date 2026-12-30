@@ -3,10 +3,12 @@ from sqlalchemy.orm import relationship, backref
 
 
 from db.base import Base
+from db.soft_delete import SoftDelete
 from db.clock import utc_now
 
 
-class Card(Base):
+class Card(SoftDelete, Base):
+    # deleted_at/trash_batch: lixeira (db/soft_delete.py)
     __tablename__ = "project_cards"
 
     id = Column(Integer, primary_key=True, index=True)

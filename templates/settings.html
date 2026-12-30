@@ -34,54 +34,6 @@
     </div>
 </div>
 
-<!-- Modal: visualizar Lixeira (pra quem mantém a Lixeira invisível na
-     sidebar de Notas mas eventualmente precisa recuperar algo de lá) -->
-<div class="modal fade" id="trashViewerModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-trash"></i> Lixeira</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-0">
-                <div class="list-group list-group-flush" id="trashViewerList"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: visualizar Lixeira de Tasks (mesmo propósito do de Notas acima) -->
-<div class="modal fade" id="taskTrashViewerModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-trash"></i> Lixeira — Tasks</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-0">
-                <div class="list-group list-group-flush" id="taskTrashViewerList"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: visualizar Lixeira de Projetos — mostra colunas/cards
-     preservados de cada projeto (projeto é a entidade mais "cara" do app,
-     a lixeira precisa deixar isso óbvio, não só o nome). -->
-<div class="modal fade" id="projectTrashViewerModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-trash"></i> Lixeira — Projetos</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-0">
-                <div class="list-group list-group-flush" id="projectTrashViewerList"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!-- Mesma grade de Notas/Tasks (gx-3 + col-lg-4 col-xl-3): menu
      lateral com a mesma largura e posição. nowrap a partir de lg = uma
      linha só, as duas colunas na altura toda (o conteúdo rola sozinho). -->
@@ -94,7 +46,7 @@
             <h1 class="display-6 fw-semibold mb-0" style="font-size: 1.5rem;">Configurações</h1>
         </div>
         <hr class="d-none d-lg-block">
-        <ul class="nav nav-pills flex-row flex-lg-column flex-nowrap flex-lg-wrap overflow-auto gap-1">
+        <ul class="nav nav-pills flex-row flex-lg-column flex-nowrap overflow-auto gap-1" style="min-height: 0;">
             {% set sections = [
                 ("customizacao", "Customização", "bi-sliders"),
                 ("notas", "Notas", "bi-journal-text"),
@@ -103,6 +55,7 @@
                 ("projetos", "Projetos", "bi-kanban"),
                 ("foco", "Foco", "bi-clock-history"),
                 ("grafos", "Grafos", "bi-diagram-3"),
+                ("lixeira", "Lixeira", "bi-trash3"),
                 ("multitarefa", "Multitarefa", "bi-layout-sidebar-reverse"),
                 ("atalhos", "Atalhos", "bi-keyboard"),
                 ("info", "Info", "bi-info-circle")
@@ -252,6 +205,14 @@
                     <small class="text-secondary">100 é o tamanho normal (50 a 200). Ctrl + / Ctrl − mudam este valor.</small>
                 </div>
 
+                <div class="col-md-6">
+                    <div class="form-check form-switch">
+                        <input type="checkbox" class="form-check-input" id="custWidgets" data-setting="customizacao.widgets">
+                        <label class="form-check-label fw-semibold" for="custWidgets">Permitir widgets</label>
+                    </div>
+                    <small class="text-secondary">Liga ou desliga todos de uma vez: o timer do Foco e o contador da Lixeira na barra lateral.</small>
+                </div>
+
             </div>
         </div>
 
@@ -350,35 +311,6 @@
                     <small class="text-muted">Quantas colunas já nascem criadas num projeto novo (só um ponto de partida — adicione ou remova à vontade depois).</small>
                 </div>
 
-                <div class="col-12"><hr></div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Visibilidade da lixeira</label>
-                    <select class="form-select" data-setting="projetos.lixeira_visibilidade">
-                        <option value="never">Nunca visível</option>
-                        <option value="if-has-items">Visível apenas se houver algum excluído</option>
-                        <option value="always">Sempre visível</option>
-                    </select>
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Dias na lixeira</label>
-                    <select class="form-select" data-setting="projetos.lixeira_retencao_dias">
-                        <option value="none">Nenhum — exclui permanentemente</option>
-                        <option value="7">7 dias</option>
-                    </select>
-                </div>
-
-                <div class="col-12">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="viewProjectTrashBtn">
-                        <i class="bi bi-trash"></i> Visualizar lixeira
-                    </button>
-                    <small class="text-muted d-block mt-1">
-                        Colunas e cards continuam intactos enquanto o projeto está na lixeira — só a exclusão
-                        permanente (ou o fim do prazo de retenção) apaga tudo de vez. Cards com tasklist
-                        vinculada levam a lista junto (pra Lixeira de Tasks, com o prazo dela).
-                    </small>
-                </div>
             </div>
         </div>
 
@@ -417,36 +349,6 @@
                 </div>
             </div>
 
-            <div class="row g-3 mt-1">
-                <div class="col-12"><hr></div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Visibilidade da lixeira</label>
-                    <select class="form-select" data-setting="tarefas.lixeira_visibilidade">
-                        <option value="never">Nunca visível</option>
-                        <option value="if-has-items">Visível apenas se houver alguma excluída</option>
-                        <option value="always">Sempre visível</option>
-                    </select>
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Dias na lixeira</label>
-                    <select class="form-select" data-setting="tarefas.lixeira_retencao_dias">
-                        <option value="none">Nenhum — exclui permanentemente</option>
-                        <option value="7">7 dias</option>
-                    </select>
-                </div>
-
-                <div class="col-12">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="viewTaskTrashBtn">
-                        <i class="bi bi-trash"></i> Visualizar lixeira
-                    </button>
-                    <small class="text-muted d-block mt-1">
-                        Só listas de tasks vão pra lixeira (apagar uma task individual é direto e
-                        permanente — recriar uma task é trivial, recriar uma lista inteira não).
-                    </small>
-                </div>
-            </div>
         </div>
 
         <!-- NOTAS -->
@@ -513,35 +415,6 @@
                            data-setting="notas.preview_font_size">
                 </div>
 
-                <div class="col-12"><hr></div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Visibilidade da lixeira</label>
-                    <select class="form-select" data-setting="notas.lixeira_visibilidade">
-                        <option value="never">Nunca visível</option>
-                        <option value="if-has-items">Visível apenas se houver algum excluído</option>
-                        <option value="always">Sempre visível</option>
-                    </select>
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Dias na lixeira</label>
-                    <select class="form-select" data-setting="notas.lixeira_retencao_dias">
-                        <option value="none">Nenhum — exclui permanentemente</option>
-                        <option value="7">7 dias</option>
-                    </select>
-                </div>
-
-                <div class="col-12">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="viewTrashBtn">
-                        <i class="bi bi-trash"></i> Visualizar lixeira
-                    </button>
-                    <small class="text-muted d-block mt-1">
-                        Mesmo com a lixeira invisível na sidebar de Notas, dá pra recuperar uma nota
-                        excluída por aqui enquanto ela ainda não passou da retenção configurada.
-                    </small>
-                </div>
-
             </div>
         </div>
 
@@ -576,11 +449,6 @@
                     </div>
                 </div>
 
-                <div class="col-md-6 d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">Exibir widget de tempo restante</span>
-                    <input type="checkbox" class="form-check-input" data-setting="foco.widget_tempo">
-                </div>
-
                 <!-- Aviso de fim de fase: o som vai dentro da notificação,
                      então "em som" só vale com "em tela" ligado -->
                 <div class="col-md-6 d-flex justify-content-between align-items-center">
@@ -597,6 +465,61 @@
                            data-depends-on="foco.notificacoes">
                 </div>
 
+            </div>
+        </div>
+
+        <!-- LIXEIRA: uma configuração só pro app todo (services/trash.py) -->
+        <div class="settings-section d-none" data-section="lixeira">
+            <h2 class="d-flex align-items-center gap-2"><i class="bi bi-trash3"></i> Lixeira</h2>
+            <hr>
+            <p class="text-secondary small mb-4">
+                Notas, pastas, eventos, listas, tarefas e projetos vão pra <a href="/trash">Lixeira</a> ao excluir e voltam
+                pro lugar exato de onde saíram. Enquanto estão lá, não aparecem em nenhum outro lugar do app.
+            </p>
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="trashDays">Dias na lixeira</label>
+                    <div class="input-group" style="max-width: 14rem;">
+                        <input type="number" class="form-control text-center" id="trashDays" min="0" max="3650" step="1" inputmode="numeric" placeholder="Nunca">
+                        <span class="input-group-text">dias</span>
+                    </div>
+                    <!-- o campo visível é traduzido: vazio = 'never' (vazio no banco cairia no padrão) -->
+                    <input type="hidden" data-setting="lixeira.retencao_dias" id="trashDaysValue">
+                    <small class="text-secondary d-block" id="trashDaysHint"></small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="trashVis">Lixeira na barra lateral e nas abas</label>
+                    <select class="form-select" id="trashVis" data-setting="lixeira.visibilidade">
+                        <option value="never">Nunca visível (só pela aba Lixeira / Ctrl+0)</option>
+                        <option value="if-has-items">Visível só se houver itens</option>
+                        <option value="always">Sempre visível</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="trashOnRestore">Ao restaurar item com vínculos</label>
+                    <select class="form-select" id="trashOnRestore" data-setting="lixeira.ao_restaurar">
+                        <option value="ask">Perguntar (modal)</option>
+                        <option value="all">Sempre trazer tudo</option>
+                        <option value="item">Sempre só o item</option>
+                    </select>
+                    <small class="text-secondary">"Só o item" ainda traz o que é obrigatório (ex: o projeto de um card).</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="trashOnDelete">Ao excluir item com vínculos</label>
+                    <select class="form-select" id="trashOnDelete" data-setting="lixeira.ao_excluir">
+                        <option value="ask">Perguntar (modal)</option>
+                        <option value="all">Sempre excluir tudo</option>
+                        <option value="item">Sempre só o item</option>
+                    </select>
+                    <small class="text-secondary">"Só o item" desvincula o resto; o vínculo volta se você restaurar.</small>
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <input type="checkbox" class="form-check-input" id="trashToast" data-setting="lixeira.notificacoes">
+                        <label class="form-check-label fw-semibold" for="trashToast">Mostrar notificações em tela</label>
+                    </div>
+                    <small class="text-secondary">O aviso com "Desfazer" no canto superior direito ao excluir.</small>
+                </div>
             </div>
         </div>
 
@@ -789,6 +712,7 @@
         syncSettingDeps();
         renderShortcutRows();
         renderFontLabel();
+        renderTrashDays();
     }
 
     // ── Atalhos ───────────────────────────────────────────────────────────
@@ -904,6 +828,7 @@
         window.__applyTheme?.(updated);
         window.FocusClock?.refresh();   // duração/widget do Foco valem na hora
         window.SidePanels?.refresh();   // Multitarefa vale na hora
+        window.Trash?.refreshCount();   // visibilidade/contador da Lixeira
         if (el) flashSavedField(el);
     }
     document.querySelectorAll('[data-setting]').forEach(el => {
@@ -919,115 +844,22 @@
         applySettings(defaults);
     });
 
-    // ── Visualizar lixeira ───────────────────────────────────────────────
-    // Reaproveita as APIs de Notes: busca as pastas pra achar a Lixeira
-    // (is_system) e filtra as notas que estão nela — sem endpoint dedicado.
-    const { escHtml } = window.Planner;   // static/js/utils.js
-
-    const _trashModal = new bootstrap.Modal(document.getElementById('trashViewerModal'));
-
-    async function loadTrashViewer() {
-        const list = document.getElementById('trashViewerList');
-        list.innerHTML = '<span class="list-group-item text-muted small">Carregando...</span>';
-        const [folders, notes] = await Promise.all([
-            Planner.api('GET', '/api/note-folders'),
-            Planner.api('GET', '/api/notes'),
-        ]);
-        const lixeira = folders.find(f => f.is_system);
-        const trashed = lixeira ? notes.filter(n => n.folder_id === lixeira.id) : [];
-        if (!trashed.length) {
-            list.innerHTML = '<span class="list-group-item text-muted small">Lixeira vazia</span>';
-            return;
-        }
-        list.innerHTML = trashed.map(n => `
-            <div class="list-group-item d-flex align-items-center justify-content-between gap-2">
-                <span class="text-truncate">${escHtml(n.title)}</span>
-                <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0" data-restore="${n.id}">
-                    <i class="bi bi-arrow-counterclockwise"></i> Trazer de volta
-                </button>
-            </div>
-        `).join('');
-        list.querySelectorAll('[data-restore]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                await Planner.api('PUT', '/api/notes/' + btn.dataset.restore, { folder_id: null });
-                loadTrashViewer();
-            });
-        });
+    // ── Lixeira: dias (vazio = nunca, 0 = exclui na hora) ────────────────
+    const trashDays = document.getElementById('trashDays');
+    const trashDaysValue = document.getElementById('trashDaysValue');
+    function renderTrashDays() {
+        const raw = trashDaysValue.value || '7';
+        trashDays.value = raw === 'never' ? '' : raw;
+        const n = parseInt(raw, 10);
+        document.getElementById('trashDaysHint').textContent = raw === 'never'
+            ? 'Vazio: nunca apaga sozinho, fica até você esvaziar.'
+            : n === 0 ? '0: não passa pela lixeira, excluir apaga na hora (com confirmação).'
+            : `Apagados de vez ${n} ${n === 1 ? 'dia' : 'dias'} depois de excluídos. Vazio = nunca; 0 = sem lixeira.`;
     }
-
-    document.getElementById('viewTrashBtn').addEventListener('click', () => {
-        _trashModal.show();
-        loadTrashViewer();
-    });
-
-    const _taskTrashModal = new bootstrap.Modal(document.getElementById('taskTrashViewerModal'));
-
-    async function loadTaskTrashViewer() {
-        const list = document.getElementById('taskTrashViewerList');
-        list.innerHTML = '<span class="list-group-item text-muted small">Carregando...</span>';
-        const tasklists = await Planner.api('GET', '/api/tasklists');
-        const trashed = tasklists.filter(tl => tl.deleted_at);
-        if (!trashed.length) {
-            list.innerHTML = '<span class="list-group-item text-muted small">Lixeira vazia</span>';
-            return;
-        }
-        list.innerHTML = trashed.map(tl => `
-            <div class="list-group-item d-flex align-items-center justify-content-between gap-2">
-                <span class="text-truncate">${escHtml(tl.name)}</span>
-                <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0" data-restore-tl="${tl.id}">
-                    <i class="bi bi-arrow-counterclockwise"></i> Trazer de volta
-                </button>
-            </div>
-        `).join('');
-        list.querySelectorAll('[data-restore-tl]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                await Planner.api('POST', '/api/tasklists/' + btn.dataset.restoreTl + '/restore');
-                loadTaskTrashViewer();
-            });
-        });
-    }
-
-    document.getElementById('viewTaskTrashBtn').addEventListener('click', () => {
-        _taskTrashModal.show();
-        loadTaskTrashViewer();
-    });
-
-    const _projectTrashModal = new bootstrap.Modal(document.getElementById('projectTrashViewerModal'));
-
-    async function loadProjectTrashViewer() {
-        const list = document.getElementById('projectTrashViewerList');
-        list.innerHTML = '<span class="list-group-item text-muted small">Carregando...</span>';
-        const projects = await Planner.api('GET', '/api/projects');
-        const trashed = projects.filter(p => p.deleted_at);
-        if (!trashed.length) {
-            list.innerHTML = '<span class="list-group-item text-muted small">Lixeira vazia</span>';
-            return;
-        }
-        // Contagem de colunas/cards no rótulo — projeto é a entidade mais
-        // "cara" do app, a lixeira precisa deixar claro que nada some
-        // enquanto está aqui (ver README/comentário da seção Projetos acima).
-        list.innerHTML = trashed.map(p => `
-            <div class="list-group-item d-flex align-items-center justify-content-between gap-2">
-                <span class="text-truncate">
-                    ${escHtml(p.name)}
-                    <small class="text-muted d-block">${p.column_count} coluna(s), ${p.card_count} card(s)</small>
-                </span>
-                <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0" data-restore-project="${p.id}">
-                    <i class="bi bi-arrow-counterclockwise"></i> Trazer de volta
-                </button>
-            </div>
-        `).join('');
-        list.querySelectorAll('[data-restore-project]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                await Planner.api('POST', '/api/projects/' + btn.dataset.restoreProject + '/restore');
-                loadProjectTrashViewer();
-            });
-        });
-    }
-
-    document.getElementById('viewProjectTrashBtn').addEventListener('click', () => {
-        _projectTrashModal.show();
-        loadProjectTrashViewer();
+    trashDays.addEventListener('change', () => {
+        const v = trashDays.value.trim();
+        trashDaysValue.value = v === '' ? 'never' : String(Math.max(0, parseInt(v, 10) || 0));
+        trashDaysValue.dispatchEvent(new Event('change'));
     });
 
     // ── Init ──────────────────────────────────────────────────────────────
