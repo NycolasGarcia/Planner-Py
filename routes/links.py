@@ -25,6 +25,7 @@ from models.project_column import Column
 from models.task_list import TaskList
 
 from routes.tasks import _task_is_done, _delete_owned_event
+from routes.common import json_body
 
 links_bp = Blueprint('links', __name__)
 
@@ -315,7 +316,7 @@ def get_links(kind, obj_id):
 
 
 def _write(link):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
         try:
             apply_link(db, data.get('a'), data.get('b'), link=link)

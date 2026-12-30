@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='easymde/easymde.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='easymde/theme.css') }}">
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
+<script src="{{ url_for('static', filename='dompurify/purify.min.js') }}"></script>
 <script src="{{ url_for('static', filename='easymde/easymde.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_toolbar.js') }}"></script>
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
@@ -438,19 +439,12 @@
     const SETTINGS = window.__settings || {};
     const SHOW_PROGRESS = SETTINGS['projetos.exibir_progresso'] !== 'false';
     const MAX_COLUNAS = Number(SETTINGS['projetos.max_colunas'] || 6);
-    const RANK_COLORS = { 1: 'danger', 2: 'primary', 3: 'warning', 4: 'secondary' };
+    const { RANKS, rankBadge } = window.Planner;   // static/js/utils.js
 
-    function escHtml(s) {
-        return String(s ?? '').replace(/[&<>"']/g, c => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-        }[c]));
-    }
-    function colorOrAccent(c) { return c || 'accent'; }
-    function colorVar(c) { return c === 'accent' ? 'var(--app-accent)' : `var(--bs-${c})`; }
-    function formatEventDate(isoDate) {
-        const [y, m, d] = isoDate.split('-').map(Number);
-        return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
-    }
+    const { escHtml } = window.Planner;   // static/js/utils.js
+    // static/js/utils.js: cor validada (sem cor = accent) e data no formato de Configurações
+    const { colorOrAccent, colorVar } = window.Planner;
+    const formatEventDate = (isoDate) => Planner.formatDate(isoDate);
 
     let currentProject = null;
     let currentCard = null;
@@ -459,13 +453,13 @@
     let activeNotesPanelNoteId = null;
 
     async function loadNotesCache(force) {
-        if (!allNotesCache || force) allNotesCache = await fetch('/api/notes').then(r => r.json());
+        if (!allNotesCache || force) allNotesCache = await Planner.api('GET', '/api/notes');
         return allNotesCache;
     }
 
     // ── Load / render geral ──────────────────────────────────────────────
     async function loadProject() {
-        currentProject = await fetch(`/api/projects/${PROJECT_ID}`).then(r => r.json());
+        currentProject = await Planner.api('GET', `/api/projects/${PROJECT_ID}`);
         renderHeader();
         renderBoard();
         renderNotesPanel();
@@ -493,9 +487,7 @@
     }
 
     async function saveProjectField(patch) {
-        currentProject = await fetch(`/api/projects/${PROJECT_ID}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-        }).then(r => r.json());
+        currentProject = await Planner.api('PUT', `/api/projects/${PROJECT_ID}`, patch);
         renderHeader();
     }
 
@@ -507,7 +499,7 @@
     // Mover pra lixeira é reversível (restaurar é 1 clique, colunas/cards
     // ficam preservados) — sem confirmação.
     document.getElementById('projectDeleteBtn').addEventListener('click', () => {
-        fetch(`/api/projects/${PROJECT_ID}`, { method: 'DELETE' }).then(() => { window.location.href = '/projects'; });
+        Planner.api('DELETE', `/api/projects/${PROJECT_ID}`).then(() => { window.location.href = '/projects'; });
     });
 
     // ── Vínculos do projeto: modal universal ─────────────────────────
@@ -519,9 +511,7 @@
     //    "qual coluna" fica em editingColumnId) ─────────────────────────
     document.getElementById('colColorValue').addEventListener('change', function () {
         if (editingColumnId == null) return;
-        fetch(`/api/columns/${editingColumnId}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color: this.value || null }),
-        }).then(loadProject);
+        Planner.api('PUT', `/api/columns/${editingColumnId}`, { color: this.value || null }).then(loadProject);
     });
 
     window.setEditingColumn = function (id) { editingColumnId = id; };
@@ -529,21 +519,19 @@
     window.saveColumnName = function (input) {
         const name = input.value.trim();
         if (!name) { input.value = input.defaultValue; return; }
-        fetch(`/api/columns/${input.dataset.columnId}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
-        }).then(loadProject);
+        Planner.api('PUT', `/api/columns/${input.dataset.columnId}`, { name }).then(loadProject);
     };
 
     window.deleteColumn = function (id) {
-        fetch(`/api/columns/${id}`, { method: 'DELETE' }).then(loadProject);
+        Planner.api('DELETE', `/api/columns/${id}`).then(loadProject);
     };
 
     window.addColumn = async function () {
-        const resp = await fetch(`/api/projects/${PROJECT_ID}/columns`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Nova coluna' }),
-        });
-        if (!resp.ok) {
-            alert('Limite de colunas atingido (ver Configurações > Projetos).');
+        try {
+            await Planner.api('POST', `/api/projects/${PROJECT_ID}/columns`, { name: 'Nova coluna' }, { silent: true });
+        } catch (e) {
+            Planner.toast(e.status === 422 || e.status === 400
+                ? 'Limite de colunas atingido (ver Configurações > Projetos).' : `Não deu pra criar a coluna: ${e.message}`, 'warning');
             return;
         }
         loadProject();
@@ -553,14 +541,12 @@
         const name = input.value.trim();
         if (!name) return;
         input.value = '';
-        fetch(`/api/columns/${input.dataset.columnId}/cards`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
-        }).then(loadProject);
+        Planner.api('POST', `/api/columns/${input.dataset.columnId}/cards`, { name }).then(loadProject);
     };
 
     // ── Board / colunas / cards ──────────────────────────────────────────
     function cardHtml(card) {
-        const rankColor = card.rank ? RANK_COLORS[card.rank] : null;
+        const rankColor = RANKS[card.rank]?.c || null;
         const style = rankColor ? `--card-color: var(--bs-${rankColor});` : '';
 
         const badges = [];
@@ -596,7 +582,7 @@
                 <div class="card-body p-2 d-flex flex-column gap-1">
                     <span class="fw-semibold small">${escHtml(card.name)}</span>
                     ${descHtml}
-                    ${badges.length ? `<div class="d-flex gap-2 justify-content-end small">${badges.join('')}</div>` : ''}
+                    ${badges.length ? `<div class="d-flex flex-wrap column-gap-2 row-gap-1 justify-content-end small text-nowrap">${badges.join('')}</div>` : ''}
                     ${progressHtml}
                 </div>
             </div>`;
@@ -650,9 +636,7 @@
             handle: '.project-column-header',
             onEnd: async () => {
                 const order = Array.from(document.querySelectorAll('.project-column')).map(el => parseInt(el.dataset.columnId, 10));
-                await fetch(`/api/projects/${PROJECT_ID}/columns/reorder`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }),
-                });
+                await Planner.api('POST', `/api/projects/${PROJECT_ID}/columns/reorder`, { order });
                 loadProject();
             },
         });
@@ -664,19 +648,13 @@
         const cardId = parseInt(evt.item.dataset.cardId, 10);
 
         if (fromColId !== toColId) {
-            await fetch(`/api/cards/${cardId}`, {
-                method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ column_id: toColId }),
-            });
+            await Planner.api('PUT', `/api/cards/${cardId}`, { column_id: toColId });
         }
         const toOrder = Array.from(evt.to.children).map(el => parseInt(el.dataset.cardId, 10));
-        await fetch(`/api/columns/${toColId}/cards/reorder`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: toOrder }),
-        });
+        await Planner.api('POST', `/api/columns/${toColId}/cards/reorder`, { order: toOrder });
         if (fromColId !== toColId) {
             const fromOrder = Array.from(evt.from.children).map(el => parseInt(el.dataset.cardId, 10));
-            await fetch(`/api/columns/${fromColId}/cards/reorder`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: fromOrder }),
-            });
+            await Planner.api('POST', `/api/columns/${fromColId}/cards/reorder`, { order: fromOrder });
         }
         loadProject();
     }
@@ -700,7 +678,6 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('cardEditModal')).show();
     };
 
-    const CARD_RANKS = { 1: ['danger', 'Fazer'], 2: ['primary', 'Agendar'], 3: ['warning', 'Delegar'], 4: ['secondary', 'Deletar'] };
 
     function populateCardModal(card) {
         const linked = !!card.tasklist_id;
@@ -712,8 +689,7 @@
         document.getElementById('cardDescriptionCounter').textContent = (card.description || '').length + '/200';
 
         const chips = [];
-        const rk = CARD_RANKS[card.rank];
-        if (rk) chips.push(`<span class="badge text-bg-${rk[0]}">${rk[1]}</span>`);
+        if (RANKS[card.rank]) chips.push(rankBadge(card.rank));
         if (linked) chips.push(`<span class="badge text-bg-secondary"><i class="bi bi-check2-square"></i> lista${card.task_progress ? ` ${card.task_progress.done}/${card.task_progress.total}` : ''}</span>`);
         if (card.deadline) chips.push(`<span class="badge text-bg-secondary"><i class="bi bi-calendar-event"></i> ${formatEventDate(card.deadline.date)}</span>`);
         if (card.notes_id) chips.push('<span class="badge text-bg-secondary"><i class="bi bi-file-text"></i> nota</span>');
@@ -722,9 +698,7 @@
     }
 
     async function saveCardField(patch) {
-        const updated = await fetch(`/api/cards/${currentCard.id}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-        }).then(r => r.json());
+        const updated = await Planner.api('PUT', `/api/cards/${currentCard.id}`, patch);
         currentCard = updated;
         populateCardModal(updated);
         loadProject();
@@ -755,7 +729,7 @@
     });
 
     document.getElementById('cardDeleteBtn').addEventListener('click', () => {
-        fetch(`/api/cards/${currentCard.id}`, { method: 'DELETE' }).then(() => {
+        Planner.api('DELETE', `/api/cards/${currentCard.id}`).then(() => {
             bootstrap.Modal.getInstance(document.getElementById('cardEditModal'))?.hide();
             loadProject();
         });
@@ -771,51 +745,53 @@
         status: ['lines', 'words', 'cursor'],
         toolbar: noteEditorToolbar({ beforeToggle: persistActiveNote }),
         shortcuts: noteEditorShortcutsOff(),   // os de Settings > Atalhos entram abaixo
-        previewRender(plainText, previewEl) {
-            previewEl.innerHTML = marked.parse(plainText || '');
-            return null;
-        },
+        // marked + DOMPurify + Mermaid + realce, igual Notas (static/js/note_editor.js)
+        previewRender: NoteEditor.previewRender(() => {
+            const mode = (window.__settings || {})['notas.render_accent'] || 'secondary';
+            const note = relatedNotes.find(x => x.note.id === activeNotesPanelNoteId)?.note;
+            return { accent: mode === 'primary' ? 'accent' : mode === 'note' ? colorOrAccent(note?.color) : 'secondary' };
+        }),
     });
     bindNoteEditorShortcuts(projectNotesMDE);
     applyNoteToolbarPosition(document.getElementById('noteEditorWrap'));
 
+    // Autosave compartilhado (static/js/note_editor.js): 800 ms, aviso de
+    // erro com nova tentativa e keepalive ao fechar a página.
     let suppressAutosave = false;   // value() programático não conta como edição
-    let notesDirty = false;
-    let autosaveTimer = null;
+    let savingNoteId = null;        // id da aba que tem texto pendente
+    const notesAutosave = NoteEditor.createAutosave({
+        async save() {
+            // id e texto lidos agora: a aba ativa pode trocar durante o envio
+            const id = savingNoteId, text = projectNotesMDE.value();
+            if (id == null) return;
+            await Planner.api('PUT', `/api/notes/${id}`, { text });
+            const n = allNotesCache && allNotesCache.find(n => n.id === id);
+            if (n) n.text = text;
+        },
+        keepaliveSave() {
+            if (savingNoteId == null) return;
+            fetch(`/api/notes/${savingNoteId}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+                body: JSON.stringify({ text: projectNotesMDE.value() }),
+            });
+        },
+    });
     projectNotesMDE.codemirror.on('change', () => {
         if (suppressAutosave || activeNotesPanelNoteId == null) return;
-        notesDirty = true;
-        clearTimeout(autosaveTimer);
-        autosaveTimer = setTimeout(persistActiveNote, 800);
+        savingNoteId = activeNotesPanelNoteId;
+        notesAutosave.touch();
     });
 
     function setEditorValue(text) {
         suppressAutosave = true;
         projectNotesMDE.value(text || '');
         suppressAutosave = false;
-        notesDirty = false;
+        notesAutosave.reset();
     }
 
     async function persistActiveNote() {
-        clearTimeout(autosaveTimer);
-        if (activeNotesPanelNoteId == null || !notesDirty) return;
-        notesDirty = false;
-        // id e texto lidos agora: a aba ativa pode trocar durante o fetch
-        const id = activeNotesPanelNoteId;
-        const text = projectNotesMDE.value();
-        await fetch(`/api/notes/${id}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-        });
-        const n = allNotesCache && allNotesCache.find(n => n.id === id);
-        if (n) n.text = text;
+        await notesAutosave.flush();
     }
-    window.addEventListener('pagehide', () => {
-        if (activeNotesPanelNoteId == null || !notesDirty) return;
-        fetch(`/api/notes/${activeNotesPanelNoteId}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-            body: JSON.stringify({ text: projectNotesMDE.value() }),
-        });
-    });
 
     // Filtro: 'all' | 'project' | id da coluna. Sobrevive aos recarregos
     // do board (mover card, mudar cor de coluna...) enquanto fizer sentido.
@@ -1009,11 +985,6 @@
             .sort((a, b) => ((a.card.rank || 5) - (b.card.rank || 5)) || (a.i - b.i));
     }
 
-    function rankBadge(rank) {
-        const rk = CARD_RANKS[rank];
-        return rk ? `<span class="badge text-bg-${rk[0]} flex-shrink-0">${rk[1]}</span>` : '';
-    }
-
     async function renderTasksPanel() {
         const lists = linkedTasklists();
         document.getElementById('ptEmpty').classList.toggle('d-none', lists.length > 0);
@@ -1040,7 +1011,7 @@
             </button></li>`;
         }).join('');
 
-        const tl = await fetch(`/api/tasklists/${sel.id}`).then(r => r.json());
+        const tl = await Planner.api('GET', `/api/tasklists/${sel.id}`);
         if (tl.id !== selectedTasklistId) return;   // trocou de lista no meio do fetch
         renderTaskRows(tl.tasks || []);
     }
@@ -1083,9 +1054,7 @@
             onEnd: () => {
                 const order = [...document.querySelectorAll('#ptPending [data-task-id], #ptDone [data-task-id]')]
                     .map(el => parseInt(el.dataset.taskId, 10));
-                fetch(`/api/tasklists/${selectedTasklistId}/tasks/reorder`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }),
-                });
+                Planner.api('POST', `/api/tasklists/${selectedTasklistId}/tasks/reorder`, { order });
             },
         });
     }
@@ -1100,7 +1069,7 @@
     document.getElementById('projectTasksPanel').addEventListener('change', async (e) => {
         const id = e.target.dataset.ptToggle;
         if (!id) return;
-        await fetch(`/api/tasks/${id}/toggle`, { method: 'POST' });
+        await Planner.api('POST', `/api/tasks/${id}/toggle`);
         loadProject();
     });
     document.getElementById('ptDoneToggle').addEventListener('click', () => {
@@ -1113,9 +1082,7 @@
         const name = input.value.trim();
         if (!name || selectedTasklistId == null) return;
         input.value = '';
-        await fetch(`/api/tasklists/${selectedTasklistId}/tasks`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
-        });
+        await Planner.api('POST', `/api/tasklists/${selectedTasklistId}/tasks`, { name });
         await loadProject();
         input.focus();
     }

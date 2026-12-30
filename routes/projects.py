@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 
 from flask import Blueprint, render_template, request, jsonify
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 
 from db.database import SessionLocal
 from models.project import Project
@@ -15,8 +16,10 @@ from models.settings import Setting
 from models.note_folder import NoteFolder
 from routes.tasks import (
     _apply_deadline, _serialize_deadline, _delete_owned_event, _task_is_done,
-    _trash_or_delete_tasklist, _tl_trash_retention_days,
+    _trash_or_delete_tasklist, _tl_trash_retention_days, _prefetch,
 )
+from routes.common import get_or_404, json_body
+from routes.settings import get_int, trash_retention_days
 
 projects_bp = Blueprint('projects', __name__)
 
@@ -33,18 +36,26 @@ def project_board(project_id):
 
 # ---------- Serialização ----------
 
+def _active_tasklist(db, card):
+    # Lista na lixeira não conta: o card mostra o próprio nome e fica sem
+    # prazo/progresso até a lista ser restaurada (o vínculo continua no banco).
+    if not card.tasklist_id:
+        return None
+    tl = db.get(TaskList, card.tasklist_id)
+    return tl if tl and not tl.deleted_at else None
+
+
 def _card_effective_source(db, card):
     # Card linkado a uma TaskList usa nome/nota/prazo/progresso/prioridade
     # dela, sempre lidos na hora (nunca copiados). Prioridade e prazo só
     # existem na TaskList: card sem lista não tem nenhum dos dois.
     # Desvincular volta a usar nome/nota próprios do card, que continuam
     # intactos no banco o tempo todo.
-    if card.tasklist_id:
-        tl = db.get(TaskList, card.tasklist_id)
-        if tl:
-            event = db.get(Event, tl.event_id) if tl.event_id else None
-            progress = {'done': sum(1 for t in tl.tasks if _task_is_done(t)), 'total': len(tl.tasks)}
-            return tl.name, tl.notes_id, event, progress, tl.rank, tl.note_folder_id
+    tl = _active_tasklist(db, card)
+    if tl:
+        event = db.get(Event, tl.event_id) if tl.event_id else None
+        progress = {'done': sum(1 for t in tl.tasks if _task_is_done(t)), 'total': len(tl.tasks)}
+        return tl.name, tl.notes_id, event, progress, tl.rank, tl.note_folder_id
     return card.name, card.notes_id, None, None, None, card.note_folder_id
 
 
@@ -59,7 +70,7 @@ def _serialize_card(card, db):
         'notes_id':      notes_id,
         'note_folder_id': note_folder_id,
         'deadline':      _serialize_deadline(event),
-        'tasklist_id':   card.tasklist_id,
+        'tasklist_id':   card.tasklist_id if _active_tasklist(db, card) else None,
         'task_progress': task_progress,
         'order':         card.order,
         'created_at':    card.created_at.isoformat() if card.created_at else None,
@@ -125,12 +136,33 @@ def _project_aggregate_ids(project, db):
     return note_ids, event_ids, related
 
 
+def _load_projects(db, query):
+    # Projetos já com colunas/cards e tudo que os serializadores pedem via
+    # db.get() (listas + tarefas, prazos, notas, pastas) carregado em lote,
+    # em vez de algumas queries por card. Devolve (projetos, refs): refs só
+    # existe pra segurar os objetos vivos no identity map (que é fraco).
+    rows = list(db.execute(query.options(
+        selectinload(Project.columns).selectinload(Column.cards))).scalars())
+    cards = [card for p in rows for col in p.columns for card in col.cards]
+    tl_ids = {c.tasklist_id for c in cards if c.tasklist_id}
+    tls = list(db.execute(select(TaskList).options(selectinload(TaskList.tasks))
+                          .where(TaskList.id.in_(tl_ids))).scalars()) if tl_ids else []
+    refs = (
+        tls,
+        _prefetch(db, Event, [p.event_id for p in rows] + [tl.event_id for tl in tls]),
+        _prefetch(db, Note, [p.notes_id for p in rows]),
+        _prefetch(db, NoteFolder, [p.note_folder_id for p in rows]
+                  + [c.note_folder_id for c in cards] + [tl.note_folder_id for tl in tls]),
+    )
+    return rows, refs
+
+
 def _serialize_project(project, db, include_columns=False):
     event = db.get(Event, project.event_id) if project.event_id else None
     note = db.get(Note, project.notes_id) if project.notes_id else None
     columns = list(project.columns)  # já vem ordenado (order_by="Column.order")
     card_count = sum(len(c.cards) for c in columns)
-    tasklist_count = sum(1 for c in columns for card in c.cards if card.tasklist_id)
+    tasklist_count = sum(1 for c in columns for card in c.cards if _active_tasklist(db, card))
     note_ids, event_ids, related = _project_aggregate_ids(project, db)
     data = {
         'id':             project.id,
@@ -247,35 +279,17 @@ def _apply_card_fields(db, card, data):
 # ---------- Lixeira (só Project — Column/Card são exclusão direta) ----------
 
 def _project_trash_retention_days(db):
-    row = db.query(Setting).filter(Setting.key == 'projetos.lixeira_retencao_dias').one_or_none()
-    value = row.value if row else None
-    if value == 'none':
-        return None
-    try:
-        return int(value) if value else 7
-    except (TypeError, ValueError):
-        return 7
+    return trash_retention_days(db, 'projetos')
 
 
 def _project_max_colunas(db):
-    row = db.query(Setting).filter(Setting.key == 'projetos.max_colunas').one_or_none()
-    value = row.value if row else None
-    try:
-        return int(value) if value else 6
-    except (TypeError, ValueError):
-        return 6
+    return get_int(db, 'projetos.max_colunas')
 
 
 def _project_colunas_iniciais(db):
-    # Template simples: N colunas já nascem criadas num projeto novo — só
-    # um ponto de partida, não um mínimo obrigatório (usuário apaga/adiciona
-    # à vontade depois, sem nenhuma trava ligada a esse número).
-    row = db.query(Setting).filter(Setting.key == 'projetos.colunas_iniciais').one_or_none()
-    value = row.value if row else None
-    try:
-        return max(0, int(value)) if value else 3
-    except (TypeError, ValueError):
-        return 3
+    # Template simples: N colunas já nascem num projeto novo (ponto de
+    # partida, não mínimo obrigatório).
+    return get_int(db, 'projetos.colunas_iniciais', minimum=0)
 
 
 def _delete_card_cascade(db, card, tl_retention):
@@ -345,14 +359,14 @@ def _trash_or_delete_project(db, project, retention):
 def list_projects():
     with SessionLocal() as db:
         _purge_expired_project_trash(db)
-        rows = list(db.execute(select(Project)).scalars())
+        rows, _refs = _load_projects(db, select(Project))
         rows.sort(key=lambda p: (not p.is_pinned, p.name.lower()))
         return jsonify([_serialize_project(p, db) for p in rows])
 
 
 @projects_bp.route('/api/projects', methods=['POST'])
 def create_project():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify({'error': 'name is required'}), 422
@@ -374,19 +388,17 @@ def create_project():
 @projects_bp.route('/api/projects/<int:project_id>', methods=['GET'])
 def get_project(project_id):
     with SessionLocal() as db:
-        project = db.get(Project, project_id)
-        if not project:
+        rows, _refs = _load_projects(db, select(Project).where(Project.id == project_id))
+        if not rows:
             return jsonify({'error': 'not found'}), 404
-        return jsonify(_serialize_project(project, db, include_columns=True))
+        return jsonify(_serialize_project(rows[0], db, include_columns=True))
 
 
 @projects_bp.route('/api/projects/<int:project_id>', methods=['PUT'])
 def update_project(project_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        project = db.get(Project, project_id)
-        if not project:
-            return jsonify({'error': 'not found'}), 404
+        project = get_or_404(db, Project, project_id)
         try:
             _apply_project_fields(db, project, data)
         except ValueError as e:
@@ -399,9 +411,7 @@ def update_project(project_id):
 @projects_bp.route('/api/projects/<int:project_id>', methods=['DELETE'])
 def delete_project(project_id):
     with SessionLocal() as db:
-        project = db.get(Project, project_id)
-        if not project:
-            return jsonify({'error': 'not found'}), 404
+        project = get_or_404(db, Project, project_id)
         _trash_or_delete_project(db, project, _project_trash_retention_days(db))
         db.commit()
         return '', 204
@@ -410,9 +420,7 @@ def delete_project(project_id):
 @projects_bp.route('/api/projects/<int:project_id>/restore', methods=['POST'])
 def restore_project(project_id):
     with SessionLocal() as db:
-        project = db.get(Project, project_id)
-        if not project:
-            return jsonify({'error': 'not found'}), 404
+        project = get_or_404(db, Project, project_id)
         project.deleted_at = None
         db.commit()
         db.refresh(project)
@@ -423,14 +431,12 @@ def restore_project(project_id):
 
 @projects_bp.route('/api/projects/<int:project_id>/columns', methods=['POST'])
 def create_column(project_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify({'error': 'name is required'}), 422
     with SessionLocal() as db:
-        project = db.get(Project, project_id)
-        if not project:
-            return jsonify({'error': 'not found'}), 404
+        get_or_404(db, Project, project_id)
         current_count = db.execute(
             select(func.count()).select_from(Column).where(Column.project_id == project_id)
         ).scalar()
@@ -452,11 +458,9 @@ def create_column(project_id):
 
 @projects_bp.route('/api/columns/<int:column_id>', methods=['PUT'])
 def update_column(column_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        column = db.get(Column, column_id)
-        if not column:
-            return jsonify({'error': 'not found'}), 404
+        column = get_or_404(db, Column, column_id)
         try:
             _apply_column_fields(db, column, data)
         except ValueError as e:
@@ -469,9 +473,7 @@ def update_column(column_id):
 @projects_bp.route('/api/columns/<int:column_id>', methods=['DELETE'])
 def delete_column(column_id):
     with SessionLocal() as db:
-        column = db.get(Column, column_id)
-        if not column:
-            return jsonify({'error': 'not found'}), 404
+        column = get_or_404(db, Column, column_id)
         # Cascade ORM apaga os Cards da coluna (models/project_column.py) —
         # tasklists vinculadas a eles vão junto pra Lixeira de Tasks, ver
         # _delete_card_cascade.
@@ -485,7 +487,7 @@ def delete_column(column_id):
 
 @projects_bp.route('/api/projects/<int:project_id>/columns/reorder', methods=['POST'])
 def reorder_columns(project_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
         by_id = {c.id: c for c in db.execute(select(Column).where(Column.project_id == project_id)).scalars()}
@@ -500,11 +502,9 @@ def reorder_columns(project_id):
 
 @projects_bp.route('/api/columns/<int:column_id>/cards', methods=['POST'])
 def create_card(column_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        column = db.get(Column, column_id)
-        if not column:
-            return jsonify({'error': 'not found'}), 404
+        get_or_404(db, Column, column_id)
 
         tasklist_id = data.get('tasklist_id')
         tl = None
@@ -540,11 +540,9 @@ def create_card(column_id):
 
 @projects_bp.route('/api/cards/<int:card_id>', methods=['PUT'])
 def update_card(card_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        card = db.get(Card, card_id)
-        if not card:
-            return jsonify({'error': 'not found'}), 404
+        card = get_or_404(db, Card, card_id)
         if 'tasklist_id' in data and data['tasklist_id']:
             tl = db.get(TaskList, data['tasklist_id'])
             if not tl:
@@ -563,9 +561,7 @@ def update_card(card_id):
 @projects_bp.route('/api/cards/<int:card_id>', methods=['DELETE'])
 def delete_card(card_id):
     with SessionLocal() as db:
-        card = db.get(Card, card_id)
-        if not card:
-            return jsonify({'error': 'not found'}), 404
+        card = get_or_404(db, Card, card_id)
         _delete_card_cascade(db, card, _tl_trash_retention_days(db))
         db.delete(card)
         db.commit()
@@ -574,7 +570,7 @@ def delete_card(card_id):
 
 @projects_bp.route('/api/columns/<int:column_id>/cards/reorder', methods=['POST'])
 def reorder_cards(column_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
         by_id = {c.id: c for c in db.execute(select(Card).where(Card.column_id == column_id)).scalars()}

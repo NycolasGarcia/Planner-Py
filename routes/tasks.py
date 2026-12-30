@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request, jsonify, redirect
 from sqlalchemy import select, func
-from sqlalchemy.orm import object_session
+from sqlalchemy.orm import object_session, selectinload
 
 from db.database import SessionLocal
 from models.task import Task
@@ -14,7 +14,9 @@ from models.settings import Setting
 from models.project_card import Card
 from models.project_column import Column
 from models.project import Project
-from routes.events import _expand_occurrences
+from services.recurrence import RECURRENCE_FIELDS, apply_recurrence, enforce_anchor, occurrence_ends
+from routes.common import get_or_404, json_body, parse_date
+from routes.settings import trash_retention_days
 
 tasks_bp = Blueprint('tasks', __name__)
 
@@ -30,16 +32,19 @@ def ranks_redirect():
     return redirect('/tasks?view=prioridades')
 
 
-def _parse_date(s):
-    return date.fromisoformat(s) if s else None
+_parse_date = parse_date
 
 
 # ---------- Lista com prazo recorrente ----------
-# Tarefa de lista cujo prazo é um evento recorrente "reinicia" a cada
-# ocorrência: só conta como feita se foi marcada a partir da última
-# ocorrência (a data vira à meia-noite). Nada é apagado nem gravado na
-# virada: last_check (a data em que foi marcada) já basta pra conta. Sem
-# histórico: marcar de novo sobrescreve a data.
+# Tarefa de lista cujo prazo é um evento recorrente "reinicia" na virada do
+# prazo (decidido 2026-12-23, modelo "entrega"): o período vigente vai do dia
+# seguinte ao prazo anterior até o fim do dia do prazo atual, inclusive. Ex:
+# prazo toda sexta = o que for feito de sábado até sexta 23:59 conta pra essa
+# sexta; no sábado 00:00 a lista zera pra próxima. Diária: o período é o dia.
+# Prazo com duração (vários dias) termina no ÚLTIMO dia do bloco. Depois da
+# última ocorrência da série, a lista não reinicia mais (fica no último
+# período). Nada é apagado nem gravado na virada: last_check (a data em que
+# foi marcada) já basta pra conta. Sem histórico.
 _occ_cache = {}
 
 
@@ -55,26 +60,34 @@ def _occ_window(event):
 
 
 def _recurring_bounds(event, today=None):
-    """(última ocorrência <= hoje, próxima ocorrência >= hoje) de um evento
-    recorrente; None em cada ponta que não existir."""
+    """Fins de prazo de um evento recorrente em volta de hoje:
+    (penúltimo fim < hoje, último fim < hoje, próximo fim >= hoje), None em
+    cada um que não existir. "Fim" = último dia de cada bloco de ocorrência."""
     today = today or date.today()
     key = _occ_key(event, today)
     if key not in _occ_cache:
         if len(_occ_cache) > 512:
             _occ_cache.clear()
         w = _occ_window(event)
-        past = _expand_occurrences(event, today - w, today)
-        future = _expand_occurrences(event, today, today + w)
-        _occ_cache[key] = (past[-1] if past else None, future[0] if future else None)
+        ends = occurrence_ends(event, today - w, today + w)
+        past = [d for d in ends if d < today]
+        future = [d for d in ends if d >= today]
+        _occ_cache[key] = (past[-2] if len(past) > 1 else None,
+                           past[-1] if past else None,
+                           future[0] if future else None)
     return _occ_cache[key]
 
 
 def _period_start(event, today=None):
-    # Começo do período vigente de uma lista com prazo recorrente; None =
-    # lista comum (feito é feito, sem reinício).
+    # Primeiro dia do período vigente de uma lista com prazo recorrente; None
+    # = sem reinício (lista comum, ou ainda antes do primeiro prazo).
     if not event or not event.recurrence_enabled:
         return None
-    return _recurring_bounds(event, today)[0]
+    before_last, last, nxt = _recurring_bounds(event, today)
+    if nxt is None:
+        # série encerrada: fica no último período, sem reiniciar
+        return before_last + timedelta(days=1) if before_last else None
+    return last + timedelta(days=1) if last else None
 
 
 def _task_is_done(task):
@@ -99,7 +112,7 @@ def _serialize_deadline(event):
     if event.recurrence_enabled:
         # recorrente: mostra a próxima ocorrência (hoje, se cai hoje), nunca a
         # primeira — senão uma lista diária aparece "atrasada" há semanas
-        last, nxt = _recurring_bounds(event)
+        _, last, nxt = _recurring_bounds(event)
         shown = nxt or last or event.date_start
     return {
         'event_id':            event.id,
@@ -130,13 +143,17 @@ def _find_related_note_title(db, tl):
     return note.title if note else None
 
 
-def _find_related_card(db, tl):
+def _find_related_card(db, tl, cards_by_list=None):
     # TaskList não sabe se está anexada a um Card (é o Card que segura
     # tasklist_id — ver models/project_card.py) — busca inversa, igual o
     # padrão já usado pra achar quem referencia um Event. Devolve os ids
     # (não só o nome) pra templates/tasks.html poder linkar/desvincular
     # direto do card (ver bloco "Projeto" do #taskLinkModal).
-    card = db.execute(select(Card).where(Card.tasklist_id == tl.id)).scalar_one_or_none()
+    # cards_by_list: mapa tasklist_id → Card já carregado em lote (listagem).
+    if cards_by_list is not None:
+        card = cards_by_list.get(tl.id)
+    else:
+        card = db.execute(select(Card).where(Card.tasklist_id == tl.id)).scalar_one_or_none()
     if not card:
         return None
     column = db.get(Column, card.column_id)
@@ -149,7 +166,7 @@ def _find_related_card(db, tl):
     }
 
 
-def _serialize_tasklist(tasklist, event=None, task_count=None, done_count=None, db=None):
+def _serialize_tasklist(tasklist, event=None, task_count=None, done_count=None, db=None, cards_by_list=None):
     data = {
         'id':          tasklist.id,
         'name':        tasklist.name,
@@ -172,7 +189,7 @@ def _serialize_tasklist(tasklist, event=None, task_count=None, done_count=None, 
         data['note_title'] = _find_related_note_title(db, tasklist)
         folder = db.get(NoteFolder, tasklist.note_folder_id) if tasklist.note_folder_id else None
         data['note_folder_name'] = folder.name if folder else None
-        related_card = _find_related_card(db, tasklist)
+        related_card = _find_related_card(db, tasklist, cards_by_list)
         data['card_id'] = related_card['card_id'] if related_card else None
         data['column_id'] = related_card['column_id'] if related_card else None
         data['project_id'] = related_card['project_id'] if related_card else None
@@ -210,13 +227,9 @@ def _apply_deadline(db, tl, deadline_data):
     event.date_start = date_start
     event.recurrence_enabled = bool(deadline_data.get('recurrence_enabled', False))
     if event.recurrence_enabled:
-        event.recurrence_type = deadline_data.get('recurrence_type')
-        event.recurrence_end = _parse_date(deadline_data.get('recurrence_end'))
-        event.recurrence_interval = deadline_data.get('recurrence_interval')
-        weekdays = deadline_data.get('recurrence_weekdays') or []
-        event.recurrence_weekdays = ','.join(str(int(w)) for w in weekdays) if weekdays else None
-        monthdays = deadline_data.get('recurrence_monthdays') or []
-        event.recurrence_monthdays = ','.join(str(int(d)) for d in monthdays) if monthdays else None
+        # mesmos campos e mesma trava do dia âncora do form de Eventos
+        apply_recurrence(event, {k: deadline_data.get(k) for k in RECURRENCE_FIELDS})
+        enforce_anchor(event)
     else:
         event.recurrence_type = None
         event.recurrence_end = None
@@ -297,6 +310,16 @@ def _apply_task_fields(db, task, data):
     task.updated_at = datetime.utcnow()
 
 
+def _prefetch(db, model, ids):
+    # Carrega em 1 query os objetos que o laço vai pedir com db.get(), que
+    # passa a achá-los no identity map sem ir ao banco. Devolve a lista pra
+    # quem chama segurar a referência (o identity map é fraco).
+    ids = {i for i in ids if i}
+    if not ids:
+        return []
+    return list(db.execute(select(model).where(model.id.in_(ids))).scalars())
+
+
 def _batch_events(db, ids):
     ids = {i for i in ids if i}
     if not ids:
@@ -305,17 +328,7 @@ def _batch_events(db, ids):
 
 
 def _tl_trash_retention_days(db):
-    # Mesmo esquema de _trash_retention_days em routes/notes.py — 'none' =
-    # sem retenção (delete já é permanente na hora), qualquer outro valor
-    # (ou ausência do setting) cai no default de 7 dias.
-    row = db.query(Setting).filter(Setting.key == 'tarefas.lixeira_retencao_dias').one_or_none()
-    value = row.value if row else None
-    if value == 'none':
-        return None
-    try:
-        return int(value) if value else 7
-    except (TypeError, ValueError):
-        return 7
+    return trash_retention_days(db, 'tarefas')
 
 
 def _purge_expired_tasklist_trash(db):
@@ -371,22 +384,30 @@ def _full_tasklist_payload(db, tl):
 def list_tasklists():
     with SessionLocal() as db:
         _purge_expired_tasklist_trash(db)
-        rows = list(db.execute(select(TaskList)).scalars())
+        rows = list(db.execute(select(TaskList).options(selectinload(TaskList.tasks))).scalars())
         rows.sort(key=lambda tl: (not tl.is_pinned, tl.name.lower()))
 
+        # tudo que o serializador busca por lista vem em lote (evita N+1)
         events = _batch_events(db, [tl.event_id for tl in rows])
+        cards = list(db.execute(select(Card).where(Card.tasklist_id.in_([tl.id for tl in rows]))).scalars()) if rows else []
+        cards_by_list = {c.tasklist_id: c for c in cards}
+        columns = _prefetch(db, Column, [c.column_id for c in cards])
+        keep = (_prefetch(db, Note, [tl.notes_id for tl in rows]),
+                _prefetch(db, NoteFolder, [tl.note_folder_id for tl in rows]),
+                columns, _prefetch(db, Project, [col.project_id for col in columns]))
 
         result = []
         for tl in rows:
             tl_tasks = tl.tasks
             done = sum(1 for t in tl_tasks if _task_is_done(t))
-            result.append(_serialize_tasklist(tl, events.get(tl.event_id), len(tl_tasks), done, db))
+            result.append(_serialize_tasklist(tl, events.get(tl.event_id), len(tl_tasks), done, db, cards_by_list))
+        del keep   # só segurava os objetos no identity map durante o laço
         return jsonify(result)
 
 
 @tasks_bp.route('/api/tasklists', methods=['POST'])
 def create_tasklist():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify({'error': 'name is required'}), 422
@@ -406,19 +427,15 @@ def create_tasklist():
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>', methods=['GET'])
 def get_tasklist(tasklist_id):
     with SessionLocal() as db:
-        tl = db.get(TaskList, tasklist_id)
-        if not tl:
-            return jsonify({'error': 'not found'}), 404
+        tl = get_or_404(db, TaskList, tasklist_id)
         return jsonify(_full_tasklist_payload(db, tl))
 
 
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>', methods=['PUT'])
 def update_tasklist(tasklist_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        tl = db.get(TaskList, tasklist_id)
-        if not tl:
-            return jsonify({'error': 'not found'}), 404
+        tl = get_or_404(db, TaskList, tasklist_id)
         try:
             _apply_tasklist_fields(db, tl, data)
         except ValueError as e:
@@ -431,9 +448,7 @@ def update_tasklist(tasklist_id):
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>', methods=['DELETE'])
 def delete_tasklist(tasklist_id):
     with SessionLocal() as db:
-        tl = db.get(TaskList, tasklist_id)
-        if not tl:
-            return jsonify({'error': 'not found'}), 404
+        tl = get_or_404(db, TaskList, tasklist_id)
         _trash_or_delete_tasklist(db, tl, _tl_trash_retention_days(db))
         db.commit()
         return '', 204
@@ -442,9 +457,7 @@ def delete_tasklist(tasklist_id):
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>/restore', methods=['POST'])
 def restore_tasklist(tasklist_id):
     with SessionLocal() as db:
-        tl = db.get(TaskList, tasklist_id)
-        if not tl:
-            return jsonify({'error': 'not found'}), 404
+        tl = get_or_404(db, TaskList, tasklist_id)
         tl.deleted_at = None
         db.commit()
         db.refresh(tl)
@@ -453,7 +466,7 @@ def restore_tasklist(tasklist_id):
 
 @tasks_bp.route('/api/tasklists/bulk-delete', methods=['POST'])
 def bulk_delete_tasklists():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     ids = data.get('ids') or []
     if not ids:
         return jsonify({'error': 'no ids'}), 422
@@ -468,7 +481,7 @@ def bulk_delete_tasklists():
 
 @tasks_bp.route('/api/tasklists/bulk-update', methods=['POST'])
 def bulk_update_tasklists():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     ids = data.get('ids') or []
     if not ids:
         return jsonify({'error': 'no ids'}), 422
@@ -491,7 +504,7 @@ def bulk_update_tasklists():
 def reorder_tasklists():
     # Mesmo padrão do reorder de tasks — uma sequência global (fixadas +
     # outras juntas, na ordem que vieram) vira o novo "order" de cada uma.
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
         by_id = {tl.id: tl for tl in db.execute(select(TaskList)).scalars()}
@@ -506,14 +519,12 @@ def reorder_tasklists():
 
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>/tasks', methods=['POST'])
 def create_task(tasklist_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify({'error': 'name is required'}), 422
     with SessionLocal() as db:
-        tl = db.get(TaskList, tasklist_id)
-        if not tl:
-            return jsonify({'error': 'not found'}), 404
+        get_or_404(db, TaskList, tasklist_id)
         max_order = db.execute(
             select(func.coalesce(func.max(Task.order), -1)).where(Task.task_list_id == tasklist_id)
         ).scalar()
@@ -530,11 +541,9 @@ def create_task(tasklist_id):
 
 @tasks_bp.route('/api/tasks/<int:task_id>', methods=['PUT'])
 def update_task(task_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        task = db.get(Task, task_id)
-        if not task:
-            return jsonify({'error': 'not found'}), 404
+        task = get_or_404(db, Task, task_id)
         try:
             _apply_task_fields(db, task, data)
         except ValueError as e:
@@ -547,9 +556,7 @@ def update_task(task_id):
 @tasks_bp.route('/api/tasks/<int:task_id>', methods=['DELETE'])
 def delete_task(task_id):
     with SessionLocal() as db:
-        task = db.get(Task, task_id)
-        if not task:
-            return jsonify({'error': 'not found'}), 404
+        task = get_or_404(db, Task, task_id)
         db.delete(task)
         db.commit()
         return '', 204
@@ -558,9 +565,7 @@ def delete_task(task_id):
 @tasks_bp.route('/api/tasks/<int:task_id>/toggle', methods=['POST'])
 def toggle_task(task_id):
     with SessionLocal() as db:
-        task = db.get(Task, task_id)
-        if not task:
-            return jsonify({'error': 'not found'}), 404
+        task = get_or_404(db, Task, task_id)
         task.last_check = None if _task_is_done(task) else date.today()
         task.updated_at = datetime.utcnow()
         db.commit()
@@ -572,9 +577,7 @@ def toggle_task(task_id):
 def complete_all_tasks(tasklist_id):
     # Só marca — nunca desmarca (quem já estava concluída, pula).
     with SessionLocal() as db:
-        tl = db.get(TaskList, tasklist_id)
-        if not tl:
-            return jsonify({'error': 'not found'}), 404
+        tl = get_or_404(db, TaskList, tasklist_id)
         for t in tl.tasks:
             if not _task_is_done(t):
                 t.last_check = date.today()
@@ -586,7 +589,7 @@ def complete_all_tasks(tasklist_id):
 
 @tasks_bp.route('/api/tasklists/<int:tasklist_id>/tasks/reorder', methods=['POST'])
 def reorder_tasks(tasklist_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
         by_id = {t.id: t for t in db.execute(

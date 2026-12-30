@@ -305,22 +305,10 @@
 {% block scripts %}
 <script>
 (function () {
-    const COLORS = ['secondary', 'info', 'primary', 'success', 'warning', 'danger'];
-    function colorOrAccent(c) { return COLORS.includes(c) ? c : 'accent'; }
-    function escHtml(s) {
-        const d = document.createElement('div');
-        d.textContent = s || '';
-        return d.innerHTML;
-    }
-    function formatBadgeDate(iso) {
-        const [y, m, d] = iso.split('-');
-        return `${d}/${m}`;
-    }
-    function flashConfirm(iconEl) {
-        const original = iconEl.className;
-        iconEl.className = 'bi bi-check-lg text-success';
-        setTimeout(() => { iconEl.className = original; }, 900);
-    }
+    const { COLORS, colorOrAccent } = window.Planner;   // static/js/utils.js
+    const { escHtml } = window.Planner;   // static/js/utils.js
+    const formatBadgeDate = (iso) => Planner.formatDate(iso, false);   // dia/mês no formato de Configurações
+    const { flashConfirm } = window.Planner;   // static/js/utils.js
 
     let currentTaskLists = [];
     let currentTaskList = null; // objeto completo (com .tasks) da lista aberta
@@ -403,10 +391,7 @@
         // Settings > Tarefas > Contador: absoluto (x/y) | percentual (x%) |
         // nenhum — controla só o rótulo numérico, a barra em si é sempre
         // mostrada (é o indicador visual, o texto é só um complemento).
-        const counterMode = (window.__settings || {})['tarefas.contador'] || 'absoluto';
-        const counterText = counterMode === 'percentual' ? `${pct}%`
-            : counterMode === 'nenhum' ? ''
-            : `${done}/${count}`;
+        const counterText = Planner.taskCounter(done, count);   // lista vazia: sem rótulo
         const counter = counterText
             ? `<span class="small text-muted flex-shrink-0">${counterText}</span>` : '';
         const dueDate = tl.deadline
@@ -437,19 +422,7 @@
                 </button>`;
     }
 
-    function sortTaskLists(list) {
-        if (tlSortBy === 'manual') return list.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-        const dir = tlSortDir === 'desc' ? -1 : 1;
-        const arr = list.slice();
-        if (tlSortBy === 'alpha') {
-            arr.sort((a, b) => dir * a.name.localeCompare(b.name));
-        } else if (tlSortBy === 'updated') {
-            arr.sort((a, b) => dir * (new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at)));
-        } else {
-            arr.sort((a, b) => dir * (a.created_at || '').localeCompare(b.created_at || ''));
-        }
-        return arr;
-    }
+    const sortTaskLists = (list) => Planner.sortItems(list, { por: tlSortBy, direcao: tlSortDir });   // static/js/utils.js
 
     function renderTaskListGroup(container, list) {
         const q = tlQuery.trim().toLowerCase();
@@ -491,11 +464,7 @@
         const pinnedIds = Array.from(document.getElementById('pinnedTaskListsList').children).map(el => parseInt(el.dataset.id, 10));
         const otherIds = Array.from(document.getElementById('otherTaskListsList').children).map(el => parseInt(el.dataset.id, 10));
         const order = [...pinnedIds, ...otherIds];
-        await fetch('/api/tasklists/reorder', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ order }),
-        });
+        await Planner.api('POST', '/api/tasklists/reorder', { order });
         order.forEach((id, idx) => {
             const tl = currentTaskLists.find(t => t.id === id);
             if (tl) tl.order = idx;
@@ -526,11 +495,7 @@
         if (pinChanged) tl.is_pinned = nowPinned;
         tlSortBy = 'manual';
         if (pinChanged) {
-            await fetch(`/api/tasklists/${movedId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ is_pinned: nowPinned }),
-            });
+            await Planner.api('PUT', `/api/tasklists/${movedId}`, { is_pinned: nowPinned });
         }
         await persistTaskListOrder();
         // Recalcula visibilidade das seções (uma pode ter ficado vazia) e
@@ -621,13 +586,13 @@
         container.querySelectorAll('[data-id]').forEach(row => {
             const id = parseInt(row.dataset.id, 10);
             row.querySelector('.tl-restore-btn').addEventListener('click', async () => {
-                await fetch(`/api/tasklists/${id}/restore`, { method: 'POST' });
+                await Planner.api('POST', `/api/tasklists/${id}/restore`);
                 loadTaskLists();
             });
             row.querySelector('.tl-purge-btn').addEventListener('click', async () => {
                 const tl = filtered.find(t => t.id === id);
                 if (!await window.confirmDialog(`Excluir "${tl.name}" permanentemente? Essa ação não pode ser desfeita.`)) return;
-                await fetch(`/api/tasklists/${id}`, { method: 'DELETE' });
+                await Planner.api('DELETE', `/api/tasklists/${id}`);
                 loadTaskLists();
             });
         });
@@ -663,19 +628,14 @@
 
     // ---------- Prioridades (Eisenhower) ----------
     // Mesmas cores/nomes de sempre (dashboard, board, modal de vínculo)
-    const PRIO = {
-        1: { l: 'Fazer',   c: 'danger',    i: 'bi-check-circle-fill',    s: 'Urgente e importante' },
-        2: { l: 'Agendar', c: 'primary',   i: 'bi-calendar-check-fill',  s: 'Importante, não urgente' },
-        3: { l: 'Delegar', c: 'warning',   i: 'bi-person-plus-fill',     s: 'Urgente, não importante' },
-        4: { l: 'Deletar', c: 'secondary', i: 'bi-trash-fill',           s: 'Nem urgente nem importante' },
-    };
+    const PRIO = Planner.RANKS;   // static/js/utils.js
     let priorityOpen = false;
     let tlRankFilter = 'all';         // chips Todos/Fazer/Agendar/Delegar
     let lastListId = null;            // lista a reabrir ao voltar pra Atividades
     const prioShowDone = new Set();   // quadrantes com "+N concluídas" aberto
     let prioSortables = [];
 
-    const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const todayIso = () => Planner.localIso();
     const isDone = (tl) => (tl.task_count || 0) > 0 && tl.done_count === tl.task_count;
     function dueStatus(tl) {
         // lista sem tarefa não conta como pendente (mesma regra do dashboard)
@@ -690,12 +650,7 @@
         const da = a.deadline ? a.deadline.date : '9999', db = b.deadline ? b.deadline.date : '9999';
         return da.localeCompare(db) || (a.order ?? 0) - (b.order ?? 0);
     }
-    function prioCounter(tl) {
-        const mode = SETTINGS['tarefas.contador'] || 'absoluto';
-        const n = tl.task_count || 0, d = tl.done_count || 0;
-        if (mode === 'nenhum' || !n) return '';
-        return mode === 'percentual' ? `${Math.round(100 * d / n)}%` : `${d}/${n}`;
-    }
+    const prioCounter = (tl) => Planner.taskCounter(tl.done_count || 0, tl.task_count || 0);
     function prioCardHtml(tl) {
         const color = colorOrAccent(tl.color);
         const cv = color === 'accent' ? 'var(--app-accent)' : `var(--bs-${color})`;
@@ -786,9 +741,7 @@
         if (tl) tl.rank = rank;
         if (currentTaskList && currentTaskList.id === id) currentTaskList.rank = rank;
         applyTaskListFilter();   // re-render da sidebar (pontinho) e da matriz
-        await fetch(`/api/tasklists/${id}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rank }),
-        });
+        await Planner.api('PUT', `/api/tasklists/${id}`, { rank });
     }
     function setPriorityButton(on) {
         [['tabPriorities', on], ['tabActivities', !on]].forEach(([id, act]) => {
@@ -832,7 +785,7 @@
     document.getElementById('priorityBackBtn').addEventListener('click', () => { hidePriorityView(); emptyStateEl.classList.remove('d-none'); showMobileLists(); });
 
     async function loadTaskLists() {
-        currentTaskLists = await fetch('/api/tasklists').then(r => r.json());
+        currentTaskLists = await Planner.api('GET', '/api/tasklists');
         applyTaskListFilter();
     }
 
@@ -851,11 +804,7 @@
     });
 
     document.getElementById('newTaskListBtn').addEventListener('click', async () => {
-        const tl = await fetch('/api/tasklists', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Nova lista' }),
-        }).then(r => r.json());
+        const tl = await Planner.api('POST', '/api/tasklists', { name: 'Nova lista' });
         await loadTaskLists();
         openTaskList(tl.id);
     });
@@ -894,33 +843,21 @@
         const ids = [...selectedTlIds];
         if (!ids.length) return;
         const is_pinned = !selectedAllTlPinned();
-        await fetch('/api/tasklists/bulk-update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids, is_pinned }),
-        });
+        await Planner.api('POST', '/api/tasklists/bulk-update', { ids, is_pinned });
         await loadTaskLists();
         updateTlBulkPinButton();
     });
     document.getElementById('tlBulkColorValue').addEventListener('change', async function () {
         const ids = [...selectedTlIds];
         if (!ids.length) return;
-        await fetch('/api/tasklists/bulk-update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids, color: this.value || null }),
-        });
+        await Planner.api('POST', '/api/tasklists/bulk-update', { ids, color: this.value || null });
         await loadTaskLists();
     });
     document.getElementById('tlBulkIconValue').addEventListener('change', async function () {
         if (!this.value) return;
         const ids = [...selectedTlIds];
         if (!ids.length) return;
-        await fetch('/api/tasklists/bulk-update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids, icon: this.value }),
-        });
+        await Planner.api('POST', '/api/tasklists/bulk-update', { ids, icon: this.value });
         await loadTaskLists();
     });
 
@@ -928,7 +865,7 @@
     async function openTaskList(id) {
         hidePriorityView();
         lastListId = id;
-        currentTaskList = await fetch(`/api/tasklists/${id}`).then(r => r.json());
+        currentTaskList = await Planner.api('GET', `/api/tasklists/${id}`);
         emptyStateEl.classList.add('d-none');
         detailEl.classList.remove('d-none');
         detailEl.classList.add('d-flex');
@@ -959,19 +896,7 @@
         applyTaskFilter();
     }
 
-    function sortTasks(list) {
-        if (tSortBy === 'manual') return list.slice().sort((a, b) => a.order - b.order);
-        const dir = tSortDir === 'desc' ? -1 : 1;
-        const arr = list.slice();
-        if (tSortBy === 'alpha') {
-            arr.sort((a, b) => dir * a.name.localeCompare(b.name));
-        } else if (tSortBy === 'updated') {
-            arr.sort((a, b) => dir * (new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at)));
-        } else {
-            arr.sort((a, b) => dir * (a.created_at || '').localeCompare(b.created_at || ''));
-        }
-        return arr;
-    }
+    const sortTasks = (list) => Planner.sortItems(list, { por: tSortBy, direcao: tSortDir });
 
     // Reordenar não é só um ORDER BY de exibição — a ordem escolhida vira a
     // ordem persistida de verdade (reindexa TODAS as tasks, não só as que
@@ -983,11 +908,7 @@
         const pendingIds = Array.from(pendingListEl.children).map(el => parseInt(el.dataset.taskId, 10));
         const doneIds = Array.from(doneListEl.children).map(el => parseInt(el.dataset.taskId, 10));
         const order = [...pendingIds, ...doneIds];
-        await fetch(`/api/tasklists/${currentTaskList.id}/tasks/reorder`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ order }),
-        });
+        await Planner.api('POST', `/api/tasklists/${currentTaskList.id}/tasks/reorder`, { order });
         order.forEach((id, idx) => {
             const t = currentTaskList.tasks.find(t => t.id === id);
             if (t) t.order = idx;
@@ -1061,11 +982,7 @@
     });
 
     async function saveTaskListField(patch) {
-        currentTaskList = await fetch(`/api/tasklists/${currentTaskList.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(patch),
-        }).then(r => r.json());
+        currentTaskList = await Planner.api('PUT', `/api/tasklists/${currentTaskList.id}`, patch);
         // Reflete no header (nome/cor/ícone/pin) sem reconstruir a lista de
         // tasks inteira à toa.
         renderTaskListHeader();
@@ -1094,7 +1011,7 @@
     // Mover pra Lixeira é reversível (restaurar é 1 clique) — sem
     // confirmação, mesmo padrão de Notas/Projetos.
     document.getElementById('taskListDeleteBtn').addEventListener('click', async () => {
-        await fetch(`/api/tasklists/${currentTaskList.id}`, { method: 'DELETE' });
+        await Planner.api('DELETE', `/api/tasklists/${currentTaskList.id}`);
         currentTaskList = null;
         detailEl.classList.add('d-none');
         detailEl.classList.remove('d-flex');
@@ -1104,7 +1021,7 @@
     });
 
     document.getElementById('taskListCompleteAllBtn').addEventListener('click', async () => {
-        currentTaskList = await fetch(`/api/tasklists/${currentTaskList.id}/tasks/complete-all`, { method: 'POST' }).then(r => r.json());
+        currentTaskList = await Planner.api('POST', `/api/tasklists/${currentTaskList.id}/tasks/complete-all`);
         renderTaskListDetail();
         loadTaskLists();
     });
@@ -1118,7 +1035,7 @@
         window.openLinkModal('tasklist', id, {
             title: currentTaskList.name,
             onChange: async () => {
-                currentTaskList = await fetch(`/api/tasklists/${id}`).then(r => r.json());
+                currentTaskList = await Planner.api('GET', `/api/tasklists/${id}`);
                 renderTaskListDetail();
                 loadTaskLists();
             },
@@ -1158,7 +1075,7 @@
         const id = task.id;
 
         node.querySelector('.task-done-check').addEventListener('change', async () => {
-            const updated = await fetch(`/api/tasks/${id}/toggle`, { method: 'POST' }).then(r => r.json());
+            const updated = await Planner.api('POST', `/api/tasks/${id}/toggle`);
             Object.assign(task, updated);
             // Concluir/desmarcar muda de qual dos 2 grupos (Vazias/
             // Concluídas) a task faz parte — precisa re-renderizar os
@@ -1171,7 +1088,7 @@
         // (que leva todas as tasks junto), apagar uma task solta é uma ação
         // pequena e sem cascata, não precisa da fricção extra de confirmar.
         node.querySelector('.task-delete-btn').addEventListener('click', async () => {
-            await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+            await Planner.api('DELETE', `/api/tasks/${id}`);
             currentTaskList.tasks = currentTaskList.tasks.filter(t => t.id !== id);
             applyTaskFilter();
             loadTaskLists();
@@ -1187,11 +1104,7 @@
         const name = input.value.trim();
         if (!name || !currentTaskList) return;
         input.value = '';
-        const task = await fetch(`/api/tasklists/${currentTaskList.id}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name }),
-        }).then(r => r.json());
+        const task = await Planner.api('POST', `/api/tasklists/${currentTaskList.id}/tasks`, { name });
         currentTaskList.tasks.push(task);
         applyTaskFilter();
         loadTaskLists();
@@ -1202,11 +1115,7 @@
     document.getElementById('tlBulkDeleteBtn').addEventListener('click', async () => {
         const ids = [...selectedTlIds];
         if (!ids.length) return;
-        await fetch('/api/tasklists/bulk-delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids }),
-        });
+        await Planner.api('POST', '/api/tasklists/bulk-delete', { ids });
         if (currentTaskList && ids.includes(currentTaskList.id)) {
             currentTaskList = null;
             detailEl.classList.add('d-none');

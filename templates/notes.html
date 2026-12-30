@@ -4,12 +4,10 @@
 {% block title %}Notas - Planner App{% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='highlight/styles/github-dark.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='easymde/easymde.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='easymde/theme.css') }}">
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
-<script src="{{ url_for('static', filename='mermaid/mermaid.min.js') }}"></script>
-<script src="{{ url_for('static', filename='highlight/highlight.min.js') }}"></script>
+<script src="{{ url_for('static', filename='dompurify/purify.min.js') }}"></script>
 <script src="{{ url_for('static', filename='easymde/easymde.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_toolbar.js') }}"></script>
 <script src="{{ url_for('static', filename='sortablejs/sortable.min.js') }}"></script>
@@ -345,11 +343,9 @@
     // escolhida grava NULL no banco (não "primary"); pra fins de CSS, um
     // valor null/vazio/desconhecido vira a 7ª cor "virtual" — accent —
     // que segue a Cor Principal do sistema (Settings > Customização).
-    const COLORS = ['secondary', 'info', 'primary', 'success', 'warning', 'danger'];
-    function colorOrAccent(c) { return COLORS.includes(c) ? c : 'accent'; }
+    const { COLORS, colorOrAccent, colorVar } = window.Planner;   // static/js/utils.js
     // 'accent' não é --bs-accent (não existe) — é --app-accent, definida em
     // base.html. As 6 cores literais continuam em --bs-<cor> normalmente.
-    function colorVar(c) { return c === 'accent' ? 'var(--app-accent)' : `var(--bs-${c})`; }
 
     // ── State ─────────────────────────────────────────────────────────────
     let currentNoteId   = null;
@@ -362,8 +358,6 @@
     const [_defaultSortBy, _defaultSortDir] = (window.__settings?.['notas.default_sort'] || 'manual-asc').split('-');
     let sortBy        = _defaultSortBy;
     let sortDir        = _defaultSortDir || 'asc';
-    let isDirty       = false;
-    let _saving       = false;
     let allFolders          = [];
     let lixeiraId           = null;
     let expandedFolderIds   = new Set();
@@ -371,99 +365,22 @@
 
     const SETTINGS = window.__settings || {};
 
-    // ── Markdown / Mermaid ────────────────────────────────────────────────
-    marked.use({ breaks: true, gfm: true });
-    mermaid.initialize({ startOnLoad: false, theme: 'dark' });
-
-    function postProcessPreview(container) {
-        const accentMode = SETTINGS['notas.render_accent'] || 'secondary';
-        // accentMode 'primary' = "Cor Principal do sistema" no dropdown de
-        // Settings — é o pseudo-color accent, não o azul literal do
-        // Bootstrap (mesma distinção do resto do Patch C).
-        const accent = accentMode === 'primary' ? 'accent'
-            : accentMode === 'note' ? colorOrAccent(currentColor)
-            : 'secondary';
-
-        container.querySelectorAll('code.language-mermaid').forEach(code => {
-            const d = document.createElement('div');
-            d.className = 'mermaid';
-            d.textContent = code.textContent;
-            code.parentElement.replaceWith(d);
-        });
-        mermaid.run({ nodes: container.querySelectorAll('.mermaid') });
-        container.querySelectorAll('pre code').forEach(code => {
-            hljs.highlightElement(code);
-            const pre = code.parentElement;
-            pre.style.position = 'relative';
-            const btn = document.createElement('button');
-            btn.className = 'btn btn-sm btn-outline-secondary position-absolute top-0 end-0 m-1';
-            btn.title = 'Copiar';
-            btn.innerHTML = '<i class="bi bi-clipboard"></i>';
-            btn.addEventListener('click', () => {
-                navigator.clipboard.writeText(code.textContent).then(() => {
-                    btn.innerHTML = '<i class="bi bi-check"></i>';
-                    setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1500);
-                });
-            });
-            pre.appendChild(btn);
-        });
-        container.querySelectorAll('table').forEach(t => {
-            t.classList.add('table', 'table-bordered', 'table-sm', 'my-2');
-            if (accentMode !== 'secondary') {
-                // --bs-table-border-color só afeta a borda externa do <table>
-                // em si — as células internas não herdam border-color (essa
-                // propriedade não é herdável em CSS), tem que setar em cada uma.
-                t.style.setProperty('--bs-table-border-color', colorVar(accent));
-                t.querySelectorAll('td, th').forEach(cell => {
-                    cell.style.borderColor = colorVar(accent);
-                });
-            }
-        });
-        container.querySelectorAll('blockquote').forEach(bq =>
-            bq.classList.add('border-start', 'border-' + accent, 'border-3', 'ps-3', 'text-secondary', 'my-2'));
-        container.querySelectorAll('hr').forEach(hr => {
-            if (accentMode !== 'secondary') hr.classList.add('border-' + accent, 'border-2', 'opacity-75');
-        });
-        container.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(h => {
-            if (accentMode !== 'secondary') h.classList.add('text-' + accent);
-        });
-        container.querySelectorAll('del, s').forEach(el => {
-            if (accentMode !== 'secondary') el.classList.add('text-' + accent);
-        });
-        container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-            if (accentMode === 'secondary') return;
-            // accent-color e border-color não têm efeito visível num checkbox
-            // nativo desmarcado (confirmado testando lado a lado) — só no
-            // estado marcado. Desenha a caixa na mão pra funcionar nos dois
-            // estados, reaproveitando o mesmo tique SVG do próprio Bootstrap.
-            cb.style.appearance = 'none';
-            cb.style.webkitAppearance = 'none';
-            cb.style.width = '1em';
-            cb.style.height = '1em';
-            cb.style.verticalAlign = 'middle';
-            cb.style.border = `2px solid ${colorVar(accent)}`;
-            cb.style.borderRadius = '0.25em';
-            cb.style.backgroundRepeat = 'no-repeat';
-            cb.style.backgroundPosition = 'center';
-            cb.style.backgroundSize = '0.75em';
-            if (cb.checked) {
-                cb.style.backgroundColor = colorVar(accent);
-                cb.style.backgroundImage = "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e\")";
-            }
-        });
+    // ── Markdown (static/js/note_editor.js) ───────────────────────────────
+    // Accent do preview (Settings > Notas > Cor de destaque): neutro, Cor
+    // Principal ('primary' no setting = accent) ou a cor da própria nota.
+    function previewAccent() {
+        const mode = SETTINGS['notas.render_accent'] || 'secondary';
+        return mode === 'primary' ? 'accent' : mode === 'note' ? colorOrAccent(currentColor) : 'secondary';
     }
 
-    // Trocar a cor da nota muda `currentColor`, usado pelo accent "Cor da
-    // própria nota" — mas o EasyMDE só re-renderiza o preview quando o
-    // conteúdo muda, não quando um estado externo como esse muda. Força
-    // o re-render manualmente se o preview (ou side-by-side) estiver ativo.
+    // Trocar a cor da nota muda o accent "Cor da própria nota", mas o EasyMDE
+    // só re-renderiza quando o texto muda: força se o preview estiver aberto.
     function refreshPreviewIfActive() {
         const previewEl = document.querySelector(
             '#noteEditorWrap .editor-preview-active, #noteEditorWrap .editor-preview-active-side'
         );
         if (!previewEl) return;
-        previewEl.innerHTML = marked.parse(easyMDE.value() || '');
-        postProcessPreview(previewEl);
+        NoteEditor.render(previewEl, easyMDE.value(), { accent: previewAccent() });
     }
 
     // ── EasyMDE ───────────────────────────────────────────────────────────
@@ -475,42 +392,9 @@
         // mesma toolbar do painel de notas do board (static/js/note_toolbar.js)
         toolbar: noteEditorToolbar({ beforeToggle: saveIfDirty }),
         shortcuts: noteEditorShortcutsOff(),   // os de Settings > Atalhos entram abaixo
-        previewRender(plainText, previewEl) {
-            const html = marked.parse(plainText || '');
-            // EasyMDE só torna o container de preview visível (display:block) DEPOIS
-            // de chamar previewRender, com atraso variável conforme o conteúdo — rodar
-            // mermaid.run() antes disso mede texto num elemento invisível (SVG 0x0).
-            // Espera ativamente até o container ficar visível antes de renderizar.
-            // offsetParent não serve aqui: .editor-preview-side é position:fixed,
-            // que sempre retorna offsetParent nulo mesmo quando visível.
-            const waitVisible = (tries) => {
-                const r = previewEl.getBoundingClientRect();
-                if ((r.width > 0 && r.height > 0) || tries <= 0) {
-                    previewEl.innerHTML = html;
-                    postProcessPreview(previewEl);
-                } else {
-                    requestAnimationFrame(() => waitVisible(tries - 1));
-                }
-            };
-            waitVisible(60);
-            // Retornar null (em vez do innerHTML) é o sinal que o próprio
-            // EasyMDE reconhece pra "eu mesmo cuidei do DOM, não mexe" — o
-            // código interno da lib faz `null!==i && (el.innerHTML=i)` nos
-            // 3 lugares que chamam previewRender. Retornar o innerHTML aqui
-            // fazia a lib REESCREVER o container por cima do que a gente
-            // acabou de montar: quando o container já estava visível (troca
-            // de nota com o preview já ativo, não abertura inicial), o
-            // caminho síncrono do waitVisible já tinha rodado o
-            // postProcessPreview/mermaid.run() (assíncrono) ANTES desse
-            // return — só que o `n.innerHTML=i` da lib reatribuía o
-            // container logo em seguida, destruindo o nó em que o mermaid
-            // ainda estava terminando de desenhar o SVG por baixo. Resultado:
-            // funcionava só na primeira nota (container ainda invisível ali,
-            // cai no ramo assíncrono do waitVisible, sem essa corrida) e
-            // quebrava em toda troca de nota depois (container já visível,
-            // caminho síncrono, corrida com a reatribuição da lib).
-            return null;
-        },
+        // marked + DOMPurify + Mermaid + realce, igual nos 3 editores; devolve
+        // null pra lib não reescrever o container por cima (ver note_editor.js)
+        previewRender: NoteEditor.previewRender(() => ({ accent: previewAccent() })),
     });
     bindNoteEditorShortcuts(easyMDE);
     easyMDE.codemirror.on('change', markDirty);
@@ -561,16 +445,10 @@
     // ── Feedback rápido sem toast ─────────────────────────────────────────
     // Só usado onde a ação não deixa nenhum outro rastro visível (salvar,
     // baixar) — pisca o ícone do próprio botão clicado, sem popup/posição.
-    function flashConfirm(iconEl) {
-        const original = iconEl.className;
-        iconEl.className = 'bi bi-check-lg text-success';
-        setTimeout(() => { iconEl.className = original; }, 900);
-    }
+    const { flashConfirm } = window.Planner;   // static/js/utils.js
 
     // ── Utilities ─────────────────────────────────────────────────────────
-    function escHtml(s) {
-        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    }
+    const { escHtml } = window.Planner;   // static/js/utils.js
 
     function applyColorDot(color) {
         document.getElementById('noteColorDot').className =
@@ -585,34 +463,57 @@
     // ── Sort ──────────────────────────────────────────────────────────────
     // Mesmas opções de templates/common/sort_menu.html: manual (ordem de
     // arrastar), alpha, created, updated.
-    function sortNotes(notes) {
-        return [...notes].sort((a, b) => {
-            let cmp;
-            if (sortBy === 'alpha') cmp = a.title.localeCompare(b.title);
-            else if (sortBy === 'updated') cmp = new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at);
-            else if (sortBy === 'created') cmp = (a.created_at || '').localeCompare(b.created_at || '');
-            else return (a.order ?? 0) - (b.order ?? 0);   // manual
-            return sortDir === 'desc' ? -cmp : cmp;
-        });
-    }
-
-    function sortFolders(folders) {
-        return [...folders].sort((a, b) => {
-            let cmp;
-            // Pastas não têm "última modificação" própria — cai pro
-            // alfabético nesse modo, é o critério mais previsível disponível.
-            if (sortBy === 'alpha' || sortBy === 'updated') cmp = a.name.localeCompare(b.name);
-            else if (sortBy === 'created') cmp = (a.created_at || '').localeCompare(b.created_at || '');
-            else return (a.order ?? 0) - (b.order ?? 0);   // manual
-            return sortDir === 'desc' ? -cmp : cmp;
-        });
-    }
+    // static/js/utils.js (mesma lógica de Tarefas)
+    const sortNotes = (notes) => Planner.sortItems(notes, { por: sortBy, direcao: sortDir, campoNome: 'title' });
+    const sortFolders = (folders) => Planner.sortItems(folders, { por: sortBy, direcao: sortDir, semModificacao: true });
 
     // ── Auto-save ─────────────────────────────────────────────────────────
-    function markDirty() { isDirty = true; }
-
-    async function saveIfDirty() {
-        if (isDirty) await saveNote();
+    // Salva sozinho 800 ms depois de parar de digitar, ao sair do campo, ao
+    // trocar de nota e ao fechar a página (keepalive). Erro: o ícone de salvar
+    // fica vermelho, aparece um aviso e tenta de novo (static/js/note_editor.js).
+    let _fillingEditor = false;   // value() programático não é edição
+    const noteAutosave = NoteEditor.createAutosave({
+        save: persistNote,
+        keepaliveSave() {
+            if (!currentNoteId) return;
+            fetch('/api/notes/' + currentNoteId, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+                body: JSON.stringify({ title: noteTitleForSave(), text: easyMDE.value() }),
+            });
+        },
+        onSaved: () => setSaveError(null),
+        onError: (e) => setSaveError(e),
+    });
+    function markDirty() { if (!_fillingEditor) noteAutosave.touch(); }
+    async function saveIfDirty() { await noteAutosave.flush(); }
+    // Salvar explícito (botão, Ctrl+S, Enter no título): grava mesmo sem mudança
+    async function saveNote() {
+        noteAutosave.touch();
+        const ok = await noteAutosave.flush();
+        if (ok) flashConfirm(document.querySelector('#noteSaveBtn i'));
+        return ok;
+    }
+    function setEditorText(text) {
+        _fillingEditor = true;
+        easyMDE.value(text || '');
+        _fillingEditor = false;
+        noteAutosave.reset();
+    }
+    let _saveErrorShown = false;
+    function setSaveError(err) {
+        const btn = document.getElementById('noteSaveBtn');
+        const icon = btn.querySelector('i');
+        if (err) {
+            icon.className = 'bi bi-exclamation-triangle-fill text-danger';
+            btn.title = 'Não salvou. Tentando de novo…';
+            if (!_saveErrorShown) Planner.toast(`A nota não foi salva (${err.message}). Vou tentar de novo; não feche o app.`);
+            _saveErrorShown = true;
+        } else if (_saveErrorShown) {
+            icon.className = 'bi bi-floppy';
+            btn.title = 'Salvar nota';
+            _saveErrorShown = false;
+            Planner.toast('Nota salva.', 'success');
+        }
     }
 
     // ── Select mode ───────────────────────────────────────────────────────
@@ -663,7 +564,7 @@
                     updateBulkPinButton();
                 } else {
                     await saveIfDirty();
-                    const note = await fetch('/api/notes/' + id).then(r => r.json());
+                    const note = await Planner.api('GET', '/api/notes/' + id);
                     openNote(note);
                 }
             });
@@ -680,7 +581,8 @@
     // todo carregado no client (sem custo de backend nenhum).
     function timeAgo(iso) {
         if (!iso) return '';
-        const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+        // data do servidor é UTC sem 'Z': sem o parseUtc, erra 3 h no Brasil
+        const days = Math.floor((Date.now() - Planner.parseUtc(iso).getTime()) / 86400000);
         if (days <= 0) return 'hoje';
         if (days === 1) return 'há 1 dia';
         if (days < 7) return `há ${days} dias`;
@@ -775,11 +677,7 @@
                 // Restaurar sempre solta a nota na raiz (sem pasta) — a
                 // Lixeira não guarda qual era a pasta original (mesmo
                 // comportamento de antes, só mudou a lista que chama isso).
-                await fetch('/api/notes/' + btn.dataset.restoreNote, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ folder_id: null }),
-                });
+                await Planner.api('PUT', '/api/notes/' + btn.dataset.restoreNote, { folder_id: null });
                 loadNotes();
             });
         });
@@ -789,7 +687,7 @@
                 openDeleteModal(
                     `Excluir "${note.title}" permanentemente? Essa ação não pode ser desfeita.`,
                     async () => {
-                        await fetch('/api/notes/' + btn.dataset.purgeNote, { method: 'DELETE' });
+                        await Planner.api('DELETE', '/api/notes/' + btn.dataset.purgeNote);
                         loadNotes();
                     }
                 );
@@ -1015,9 +913,7 @@
     async function moveNoteTo(id, target) {
         const patch = { folder_id: target.folderId };
         if ('pinned' in target) patch.is_pinned = target.pinned;
-        await fetch('/api/notes/' + id, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-        });
+        await Planner.api('PUT', '/api/notes/' + id, patch);
         if (target.folderId != null) expandedFolderIds.add(target.folderId);
         await loadNotes();
         if (viewFolderId != null) renderFolderView();
@@ -1040,11 +936,7 @@
     }
 
     async function persistNoteReorder(payload) {
-        await fetch('/api/notes/reorder', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-        });
+        await Planner.api('POST', '/api/notes/reorder', payload);
         payload.order.forEach((id, idx) => {
             const n = allNotes.find(x => x.id === id);
             if (!n) return;
@@ -1070,22 +962,14 @@
         const pinChanged = folder && folder.is_pinned !== nowPinned;
         if (pinChanged) folder.is_pinned = nowPinned;
         if (pinChanged) {
-            await fetch(`/api/note-folders/${movedId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ is_pinned: nowPinned }),
-            });
+            await Planner.api('PUT', `/api/note-folders/${movedId}`, { is_pinned: nowPinned });
         }
         const ids = Array.from(evt.to.children).map(el => parseInt(el.dataset.folderId, 10));
         persistFolderReorder(ids);
     }
 
     async function persistFolderReorder(ids) {
-        await fetch('/api/note-folders/reorder', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ order: ids }),
-        });
+        await Planner.api('POST', '/api/note-folders/reorder', { order: ids });
         ids.forEach((id, idx) => {
             const f = allFolders.find(x => x.id === id);
             if (f) f.order = idx;
@@ -1142,7 +1026,7 @@
     }
 
     async function loadNotes() {
-        allNotes = await fetch('/api/notes').then(r => r.json());
+        allNotes = await Planner.api('GET', '/api/notes');
         renderSidebar();
     }
 
@@ -1195,7 +1079,7 @@
     let _seenFolderIds = new Set();
 
     async function loadFolders() {
-        allFolders = await fetch('/api/note-folders').then(r => r.json());
+        allFolders = await Planner.api('GET', '/api/note-folders');
         lixeiraId  = allFolders.find(f => f.is_system)?.id ?? null;
         const openByDefault = SETTINGS['notas.folders_open_default'] === 'true';
         allFolders.forEach(f => {
@@ -1243,10 +1127,10 @@
         currentFolderId = note.folder_id ?? null;
         currentColor  = COLORS.includes(note.color) ? note.color : null;
         isPinned      = !!note.is_pinned;
-        isDirty       = false;
 
         document.getElementById('noteTitleInput').value      = note.title || '';
-        easyMDE.value(note.text || '');
+        setEditorText(note.text);
+        _lastSavedTitle = note.title || '';
         document.getElementById('noteIconValue').value       = note.icon  || '';
         document.getElementById('noteIconPreview').className = note.icon  || 'bi bi-tag';
         updateNoteUpdatedTag(note);
@@ -1269,49 +1153,37 @@
         }
     }
 
-    async function saveNote() {
-        if (_saving) return;
-        let title = document.getElementById('noteTitleInput').value.trim();
+    // Título vazio vira a data (mm-dd), como sempre foi
+    function noteTitleForSave() {
+        const input = document.getElementById('noteTitleInput');
+        let title = input.value.trim();
         if (!title) {
             const d = new Date();
             title = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-            document.getElementById('noteTitleInput').value = title;
+            input.value = title;
         }
-
-        _saving = true;
-        isDirty = false;
-        try {
-            const isNew = !currentNoteId;
-            let saved;
-            if (currentNoteId) {
-                saved = await fetch('/api/notes/' + currentNoteId, {
-                    method:  'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title,
-                        text: easyMDE.value(),
-                    }),
-                }).then(r => r.json());
-            } else {
-                saved = await fetch('/api/notes', {
-                    method:  'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title,
-                        text:      easyMDE.value(),
-                        color:     currentColor,
-                        icon:      document.getElementById('noteIconValue').value || null,
-                        is_pinned: isPinned,
-                    }),
-                }).then(r => r.json());
-                currentNoteId = saved.id;
-            }
-            updateNoteUpdatedTag(saved);
-            flashConfirm(document.querySelector('#noteSaveBtn i'));
-            await loadNotes();
-        } finally {
-            _saving = false;
-        }
+        return title;
+    }
+    let _lastSavedTitle = null;
+    // Grava a nota aberta (cria se ainda não tem id). Lança erro se falhar:
+    // quem chama é o noteAutosave, que avisa e tenta de novo.
+    async function persistNote() {
+        const title = noteTitleForSave();
+        const isNew = !currentNoteId;
+        const saved = isNew
+            ? await Planner.api('POST', '/api/notes', {
+                title,
+                text:      easyMDE.value(),
+                color:     currentColor,
+                icon:      document.getElementById('noteIconValue').value || null,
+                is_pinned: isPinned,
+            }, { silent: true })
+            : await Planner.api('PUT', '/api/notes/' + currentNoteId, { title, text: easyMDE.value() }, { silent: true });
+        if (isNew) currentNoteId = saved.id;
+        updateNoteUpdatedTag(saved);
+        // a lista só muda quando nasce nota ou muda o título
+        if (isNew || title !== _lastSavedTitle) await loadNotes();
+        _lastSavedTitle = title;
     }
 
     // Confirmação padrão do app (common/modals/confirm_modal.html)
@@ -1321,10 +1193,10 @@
 
     async function deleteNote() {
         if (currentNoteId) {
-            await fetch('/api/notes/' + currentNoteId, { method: 'DELETE' });
+            await Planner.api('DELETE', '/api/notes/' + currentNoteId);
         }
         currentNoteId = null;
-        isDirty = false;
+        noteAutosave.reset();
         document.getElementById('noteEditor').classList.add('d-none');
         document.getElementById('noteEmptyState').classList.remove('d-none');
         showMobileList();
@@ -1332,10 +1204,10 @@
     }
 
     async function doBulkDelete(ids) {
-        await Promise.all(ids.map(id => fetch('/api/notes/' + id, { method: 'DELETE' })));
+        await Promise.all(ids.map(id => Planner.api('DELETE', '/api/notes/' + id)));
         if (ids.includes(currentNoteId)) {
             currentNoteId = null;
-            isDirty = false;
+            noteAutosave.reset();
             document.getElementById('noteEditor').classList.add('d-none');
             document.getElementById('noteEmptyState').classList.remove('d-none');
             showMobileList();
@@ -1351,10 +1223,10 @@
         currentFolderId = null;
         currentColor  = null;
         isPinned      = false;
-        isDirty       = false;
 
         document.getElementById('noteTitleInput').value      = '';
-        easyMDE.value('');
+        setEditorText('');
+        _lastSavedTitle = null;
         document.getElementById('noteIconValue').value       = '';
         document.getElementById('noteIconPreview').className = 'bi bi-tag';
         updateNoteUpdatedTag(null);
@@ -1416,11 +1288,7 @@
         // Sem escolha de formato na UI de propósito — o próprio diálogo nativo
         // de salvar já oferece Markdown/Texto como filtro, quem decide a
         // extensão é o explorador de arquivos do usuário, não o app.
-        const data = await fetch('/api/notes/' + currentNoteId + '/export', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({}),
-        }).then(r => r.json());
+        const data = await Planner.api('POST', '/api/notes/' + currentNoteId + '/export', {});
         if (!data.cancelled) flashConfirm(document.querySelector('#noteDownloadBtn i'));
     }
     document.getElementById('noteDownloadBtn').addEventListener('click', downloadNote);
@@ -1448,11 +1316,7 @@
     async function bulkDownload() {
         const ids = [...selectedIds];
         if (!ids.length) return;
-        await fetch('/api/notes/export-bulk', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ ids }),
-        });
+        await Planner.api('POST', '/api/notes/export-bulk', { ids });
         flashConfirm(document.querySelector('#bulkDownloadBtn i'));
     }
     document.getElementById('bulkDownloadBtn').addEventListener('click', bulkDownload);
@@ -1473,11 +1337,7 @@
         const ids = [...selectedIds];
         if (!ids.length) return;
         const is_pinned = !selectedAllPinned();
-        await fetch('/api/notes/bulk-update', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ ids, is_pinned }),
-        });
+        await Planner.api('POST', '/api/notes/bulk-update', { ids, is_pinned });
         await loadNotes();
         updateBulkPinButton();
     });
@@ -1487,11 +1347,7 @@
         isPinned = !isPinned;
         applyPinIcon();
         if (currentNoteId) {
-            await fetch('/api/notes/' + currentNoteId, {
-                method:  'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ is_pinned: isPinned }),
-            });
+            await Planner.api('PUT', '/api/notes/' + currentNoteId, { is_pinned: isPinned });
             await loadNotes();
         }
     });
@@ -1500,11 +1356,7 @@
         if (!this.value) return;
         document.getElementById('noteIconPreview').className = this.value;
         if (currentNoteId) {
-            await fetch('/api/notes/' + currentNoteId, {
-                method:  'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ icon: this.value }),
-            });
+            await Planner.api('PUT', '/api/notes/' + currentNoteId, { icon: this.value });
             await loadNotes();
         }
     });
@@ -1513,11 +1365,7 @@
         if (!this.value) return;
         const ids = [...selectedIds];
         if (!ids.length) return;
-        await fetch('/api/notes/bulk-update', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ ids, icon: this.value }),
-        });
+        await Planner.api('POST', '/api/notes/bulk-update', { ids, icon: this.value });
         await loadNotes();
     });
 
@@ -1526,11 +1374,7 @@
         applyColorDot(currentColor);
         refreshPreviewIfActive();
         if (currentNoteId) {
-            await fetch('/api/notes/' + currentNoteId, {
-                method:  'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ color: currentColor }),
-            });
+            await Planner.api('PUT', '/api/notes/' + currentNoteId, { color: currentColor });
             await loadNotes();
         }
     });
@@ -1538,22 +1382,14 @@
     document.getElementById('bulkColorValue').addEventListener('change', async function () {
         const ids = [...selectedIds];
         if (!ids.length) return;
-        await fetch('/api/notes/bulk-update', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ ids, color: this.value || null }),
-        });
+        await Planner.api('POST', '/api/notes/bulk-update', { ids, color: this.value || null });
         await loadNotes();
     });
 
     document.getElementById('noteFolderValue').addEventListener('change', async function () {
         if (!currentNoteId) return;
         const folder_id = this.value ? parseInt(this.value) : null;
-        await fetch('/api/notes/' + currentNoteId, {
-            method:  'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ folder_id }),
-        });
+        await Planner.api('PUT', '/api/notes/' + currentNoteId, { folder_id });
         currentFolderId = folder_id;
         await loadNotes();
     });
@@ -1562,11 +1398,7 @@
         const ids = [...selectedIds];
         if (!ids.length) return;
         const folder_id = this.value ? parseInt(this.value) : null;
-        await fetch('/api/notes/bulk-update', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ ids, folder_id }),
-        });
+        await Planner.api('POST', '/api/notes/bulk-update', { ids, folder_id });
         await loadNotes();
     });
 
@@ -1574,9 +1406,7 @@
     // pra renomear (sem modal, igual criar projeto/lista).
     document.getElementById('newFolderBtn').addEventListener('click', async () => {
         await saveIfDirty();
-        const folder = await fetch('/api/note-folders', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Nova pasta' }),
-        }).then(r => r.json());
+        const folder = await Planner.api('POST', '/api/note-folders', { name: 'Nova pasta' });
         await loadFolders();
         await openFolderView(folder.id);   // antes do focus: render não sobrescreve input focado
         const input = document.getElementById('fvNameInput');
@@ -1619,17 +1449,9 @@
             if (!/\.(txt|md)$/i.test(file.name)) continue;
             const text  = await file.text();
             const title = file.name.replace(/\.(txt|md)$/i, '');
-            const res   = await fetch('/api/notes', {
-                method:  'POST',
-                headers: { 'Content-Type': 'application/json' },
-                // solto com a Visão de pasta aberta = já entra nessa pasta
-                body:    JSON.stringify({ title, text, folder_id: viewFolderId, ...folderLook(viewFolderId) }),
-            });
-            if (res.ok) {
-                const note = await res.json();
-                await loadNotes();
-                openNote(note);
-            }
+            const note = await Planner.api('POST', '/api/notes', { title, text, folder_id: viewFolderId, ...folderLook(viewFolderId) });
+            await loadNotes();
+            openNote(note);
         }
     });
 
@@ -1637,7 +1459,7 @@
     document.querySelectorAll('aside a[href], nav a[href]').forEach(a => {
         if (!a.href || a.href.includes('#')) return;
         a.addEventListener('click', async (e) => {
-            if (isDirty) {
+            if (noteAutosave.dirty) {
                 e.preventDefault();
                 await saveIfDirty();
                 window.location.href = a.href;
@@ -1747,9 +1569,7 @@
     }
 
     async function saveFolderField(id, patch) {
-        await fetch('/api/note-folders/' + id, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-        });
+        await Planner.api('PUT', '/api/note-folders/' + id, patch);
         await loadFolders();
         if (viewFolderId === id) renderFolderView();
     }
@@ -1763,10 +1583,7 @@
 
     async function createNoteInFolder(folderId) {
         await saveIfDirty();
-        const note = await fetch('/api/notes', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: 'Nova nota', folder_id: folderId, ...folderLook(folderId) }),
-        }).then(r => r.json());
+        const note = await Planner.api('POST', '/api/notes', { title: 'Nova nota', folder_id: folderId, ...folderLook(folderId) });
         expandedFolderIds.add(folderId);
         await loadNotes();
         openNote(note);
@@ -1836,9 +1653,7 @@
         }));
         grid.querySelectorAll('[data-fv-pin]').forEach(b => b.addEventListener('click', async () => {
             const note = allNotes.find(n => n.id === parseInt(b.dataset.fvPin));
-            await fetch('/api/notes/' + note.id, {
-                method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_pinned: !note.is_pinned }),
-            });
+            await Planner.api('PUT', '/api/notes/' + note.id, { is_pinned: !note.is_pinned });
             await loadNotes();
             renderFolderView();
         }));
@@ -1847,12 +1662,12 @@
             const note = allNotes.find(n => n.id === id);
             if (isPermanentDelete(note?.folder_id)) {
                 openDeleteModal('Excluir permanentemente esta nota? Essa ação não pode ser desfeita.', async () => {
-                    await fetch('/api/notes/' + id, { method: 'DELETE' });
+                    await Planner.api('DELETE', '/api/notes/' + id);
                     await loadNotes(); renderFolderView();
                 });
                 return;
             }
-            await fetch('/api/notes/' + id, { method: 'DELETE' });   // vai pra Lixeira
+            await Planner.api('DELETE', '/api/notes/' + id);   // vai pra Lixeira
             await loadNotes();
             renderFolderView();
         }));
@@ -1919,7 +1734,7 @@
     document.getElementById('fvDeleteBtn').addEventListener('click', async () => {
         const id = viewFolderId;
         if (!id) return;
-        await fetch('/api/note-folders/' + id, { method: 'DELETE' });
+        await Planner.api('DELETE', '/api/note-folders/' + id);
         expandedFolderIds.delete(id);
         hideFolderView();
         document.getElementById('noteEmptyState').classList.remove('d-none');
@@ -1939,7 +1754,7 @@
     // abaixo) ────────────────────────────────────────────────────────────
     async function openNoteById(id) {
         await saveIfDirty();
-        const note = await fetch('/api/notes/' + id).then(r => r.ok ? r.json() : null);
+        const note = await Planner.api('GET', '/api/notes/' + id).catch(() => null);
         if (!note) return;
         if (note.folder_id) expandedFolderIds.add(note.folder_id);
         openNote(note);

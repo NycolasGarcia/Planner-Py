@@ -185,8 +185,11 @@
            em rem acompanha. Aplicado já no <head> pra não piscar. #}
         {% set _zoom = settings_dict.get('customizacao.zoom')|int(100) %}
         <style>html { font-size: {{ [[_zoom, 50]|max, 200]|min }}%; }</style>
-        {# Antes de qualquer script de página: troca o matchMedia de largura
-           (modo estreito da Multitarefa, ver o arquivo). #}
+        {# Antes de qualquer script de página (os modais têm script no meio
+           do <body>): helpers compartilhados (window.Planner), editor de nota
+           (window.NoteEditor) e o matchMedia de largura da Multitarefa. #}
+        <script src="{{ url_for('static', filename='js/utils.js') }}"></script>
+        <script src="{{ url_for('static', filename='js/note_editor.js') }}"></script>
         <script src="{{ url_for('static', filename='js/narrow_mode.js') }}"></script>
         {% block head %}{% endblock %}
     </head>

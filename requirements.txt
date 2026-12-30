@@ -1,28 +1,52 @@
-blinker==1.9.0
-bidict==0.24.1
-bottle==0.13.4
-cffi==2.1.1
-click==8.4.2
-clr_loader==0.3.1
-colorama==0.4.6
-desktop-notifier==6.3.0
+# Planner-Py: Python 3.14 (ver .python-version; o dist/boot.py cria a venv nele).
+# Tudo fixado, inclusive as dependências indiretas: toda instalação sai igual
+# à testada. Pra atualizar, subir as versões de propósito e rodar os testes.
+#
+# Windows: janela no Edge WebView2 via pythonnet; avisos via WinRT.
+# Linux: janela no Qt (PyQt6 + WebEngine, pede glibc 2.34+: Ubuntu 22.04,
+# Debian 12, Fedora 35 ou mais novos); avisos via D-Bus.
+
+# --- principais ---
 Flask==3.1.3
-greenlet==3.5.4
-immutabledict==4.3.1
+SQLAlchemy==2.1.10
+desktop-notifier==6.3.0
+pywebview==6.2.1; sys_platform == "win32"
+pywebview[qt]==6.2.1; sys_platform == "linux"
+
+# --- Flask ---
+blinker==1.9.0
+click==8.5.1
 itsdangerous==2.2.0
 Jinja2==3.1.6
-MarkupSafe==3.0.3
-packaging==26.3
-proxy_tools==0.1.0
-pycparser==3.0
-PyQt6==6.11.0
-PyQt6-Qt6==6.11.1
-PyQt6-WebEngine==6.11.0
-PyQt6-WebEngine-Qt6==6.11.1
-PyQt6_sip==13.12.0
-pythonnet==3.1.0
-pywebview==6.2.1
-QtPy==2.4.3
-SQLAlchemy==2.0.51
+MarkupSafe==3.0.4
+Werkzeug==3.1.9
+
+# --- SQLAlchemy / pywebview / desktop-notifier ---
 typing_extensions==4.16.0
-Werkzeug==3.1.8
+bottle==0.13.5
+proxy_tools==0.1.0
+bidict==0.24.1
+immutabledict==4.3.1
+packaging==26.4
+
+# --- só Windows ---
+pythonnet==3.2.1; sys_platform == "win32"
+clr_loader==0.3.1; sys_platform == "win32"
+cffi==2.1.1; sys_platform == "win32"
+pycparser==3.12; sys_platform == "win32"
+winrt-runtime==4.2.1; sys_platform == "win32"
+winrt-Windows.ApplicationModel.Core==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Data.Xml.Dom==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Storage.Streams==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.UI.Notifications==4!10.0.28000.3231; sys_platform == "win32"
+
+# --- só Linux ---
+PyQt6==6.12.2; sys_platform == "linux"
+PyQt6-Qt6==6.12.1; sys_platform == "linux"
+PyQt6-sip==13.13.2; sys_platform == "linux"
+PyQt6-WebEngine==6.140.1; sys_platform == "linux"
+PyQt6-WebEngine-Qt6==6.140.1; sys_platform == "linux"
+QtPy==2.4.3; sys_platform == "linux"
+dbus-fast==5.2.0; sys_platform == "linux"

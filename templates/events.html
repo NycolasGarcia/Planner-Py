@@ -300,13 +300,8 @@
 {% block scripts %}
 <script>
 (function () {
-    const COLORS = ['secondary', 'info', 'primary', 'success', 'warning', 'danger'];
-    function colorOrAccent(c) { return COLORS.includes(c) ? c : 'accent'; }
-    function escHtml(s) {
-        return String(s ?? '').replace(/[&<>"']/g, c => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-        }[c]));
-    }
+    const { COLORS, colorOrAccent } = window.Planner;   // static/js/utils.js
+    const { escHtml } = window.Planner;   // static/js/utils.js
 
     const SETTINGS = window.__settings || {};
     let currentEventId = null; // null = evento novo; setado = editando
@@ -331,13 +326,7 @@
     function formatDateLabel(dateStr) {
         const [y, m, d] = dateStr.split('-').map(Number);
         const weekday = WEEKDAY_NAMES[new Date(y, m - 1, d).getDay()];
-        const yy = SETTINGS['eventos.ano_completo'] === 'false' ? String(y).slice(-2) : String(y);
-        const mm = String(m).padStart(2, '0');
-        const dd = String(d).padStart(2, '0');
-        const dateFmt = SETTINGS['eventos.formato_data'] === 'mdy' ? `${mm}/${dd}/${yy}`
-            : SETTINGS['eventos.formato_data'] === 'ymd' ? `${yy}/${mm}/${dd}`
-            : `${dd}/${mm}/${yy}`;
-        return `${weekday}, ${dateFmt}`;
+        return `${weekday}, ${Planner.formatDate(dateStr)}`;   // formato de Configurações
     }
 
     // Preview de texto no formato configurado, ao lado dos inputs nativos
@@ -620,7 +609,7 @@
     }
 
     async function openEventForEdit(eventId) {
-        const event = await fetch(`/api/events/${eventId}`).then(r => r.ok ? r.json() : null);
+        const event = await Planner.api('GET', `/api/events/${eventId}`).catch(() => null);
         if (event) loadEventIntoForm(event);
     }
 
@@ -676,11 +665,7 @@
         const url = currentEventId ? `/api/events/${currentEventId}` : '/api/events';
         const method = currentEventId ? 'PUT' : 'POST';
         try {
-            const saved = await fetch(url, {
-                method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            }).then(r => r.json());
+            const saved = await Planner.api(method, url, payload);
 
             loadEventIntoForm(saved);
             calendar.refetchEvents();
@@ -703,8 +688,8 @@
         window.openLinkModal('event', id, {
             title: document.getElementById('eventNameInput').value,
             onChange: async () => {
-                const r = await fetch(`/api/events/${id}`);
-                if (r.ok) loadEventIntoForm(await r.json());
+                const ev = await Planner.api('GET', `/api/events/${id}`).catch(() => null);
+                if (ev) loadEventIntoForm(ev);
                 else resetForm(focusedDate);
                 calendar.refetchEvents();
                 renderAgenda(focusedDate);
@@ -716,7 +701,7 @@
     // igual o resto do app, também não pede mais confirmação pra apagar.
     document.getElementById('eventDeleteBtn').addEventListener('click', async () => {
         if (!currentEventId) return;
-        await fetch(`/api/events/${currentEventId}`, { method: 'DELETE' });
+        await Planner.api('DELETE', `/api/events/${currentEventId}`);
         resetForm(focusedDate);
         calendar.refetchEvents();
         renderAgenda(focusedDate);
@@ -724,17 +709,10 @@
     });
 
     // ── Calendário (FullCalendar) ────────────────────────────────────────
-    let focusedDate = new Date().toISOString().slice(0, 10);
-
-    // Date object do FullCalendar é local, não UTC — toISOString() daria
-    // o dia errado perto da virada por causa do fuso. Monta a string na
-    // mão a partir dos componentes locais.
-    function localDateStr(d) {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-    }
+    // Data local (toISOString() é UTC: depois das 21h no Brasil já é amanhã).
+    // Vale também pro Date do FullCalendar, que é local.
+    const localDateStr = (d) => Planner.localIso(d);
+    let focusedDate = Planner.localIso();
 
     // Ícones de vínculo do lado "end", centralizados verticalmente — link
     // direto pra nota/task/projeto que criou esse evento como prazo (ou
@@ -798,7 +776,7 @@
         allDayEl.innerHTML = '';
         allDayWrap.classList.add('d-none');
 
-        const events = await fetch(`/api/events/by-date?date=${dateStr}`).then(r => r.json());
+        const events = await Planner.api('GET', `/api/events/by-date?date=${dateStr}`);
         events.forEach(e => {
             if (e.time_start) {
                 const hour = parseInt(e.time_start.slice(0, 2), 10);

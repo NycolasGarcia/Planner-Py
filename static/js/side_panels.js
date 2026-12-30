@@ -30,25 +30,9 @@
     const fontPct = () => clamp(parseInt(S()['multitarefa.fonte'], 10) || 100, 70, 150);
 
     // ---------- utilidades ----------
-    const COLORS = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
-    const colorOr = (c) => (COLORS.includes(c) ? c : 'accent');
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const RANKS = { 1: ['Fazer', 'danger'], 2: ['Agendar', 'primary'], 3: ['Delegar', 'warning'], 4: ['Deletar', 'secondary'] };
-    const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-    const ddmm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
-    const counter = (d, n) => {
-        const mode = S()['tarefas.contador'] || 'absoluto';
-        if (mode === 'nenhum' || !n) return '';
-        return mode === 'percentual' ? `${Math.round(100 * d / n)}%` : `${d}/${n}`;
-    };
-    async function api(method, url, body) {
-        const r = await fetch(url, {
-            method, headers: { 'Content-Type': 'application/json' },
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
-        return r.status === 204 ? null : r.json();
-    }
+    // helpers comuns (static/js/utils.js); api() avisa o erro na tela
+    const { escHtml: esc, colorOrAccent: colorOr, rankBadge, localIso: todayIso, taskCounter: counter, api } = window.Planner;
+    const ddmm = (iso) => Planner.formatDate(iso, false);   // dia/mês no formato de Configurações
     // avisa a página de trás (quem quiser recarrega o que mostra)
     const changed = (kind, id) => window.dispatchEvent(new CustomEvent('sidepanel:changed', { detail: { kind, id } }));
 
@@ -237,7 +221,7 @@
     }
 
     // ================= NOTA =================
-    let mde = null, mdeLoading = null, noteTimer = null, noteDirty = false, noteFilling = false;
+    let mde = null, mdeLoading = null, noteFilling = false, noteAutosave = null;
     function loadScript(src) {
         return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     }
@@ -250,7 +234,7 @@
         if (!mdeLoading) {
             mdeLoading = (async () => {
                 loadCss('/static/easymde/easymde.min.css');
-                if (!window.marked) await loadScript('/static/js/marked.min.js');
+                await NoteEditor.ensureMarkdown();   // marked + DOMPurify
                 if (!window.EasyMDE) await loadScript('/static/easymde/easymde.min.js');
                 if (!window.noteEditorToolbar) await loadScript('/static/js/note_toolbar.js');
                 // painel estreito: sem "lado a lado"/"tela cheia"; sem separador duplicado
@@ -265,32 +249,34 @@
                     minHeight: '10em',
                     toolbar: tb,
                     shortcuts: noteEditorShortcutsOff(),
-                    previewRender: (t) => (window.marked ? marked.parse(t || '') : esc(t)),
+                    // mesmo preview de Notas: limpo (DOMPurify), com Mermaid e realce
+                    previewRender: NoteEditor.previewRender(() => {
+                        const mode = S()['notas.render_accent'] || 'secondary';
+                        return { accent: mode === 'primary' ? 'accent' : mode === 'note' ? colorOr(ctrl.data?.color) : 'secondary' };
+                    }),
                 });
                 bindNoteEditorShortcuts(mde);
-                mde.codemirror.on('change', () => {
-                    if (noteFilling) return;
-                    noteDirty = true;
-                    clearTimeout(noteTimer);
-                    noteTimer = setTimeout(() => flushNote(ctrl), 800);
+                noteAutosave = NoteEditor.createAutosave({
+                    save: async () => {
+                        const id = ctrl.id;
+                        if (!id) return;
+                        await api('PUT', `/api/notes/${id}`, { text: mde.value() });
+                        changed('note', id);
+                    },
+                    keepaliveSave: () => {
+                        if (!ctrl.id) return;
+                        fetch(`/api/notes/${ctrl.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ text: mde.value() }) });
+                    },
                 });
+                mde.codemirror.on('change', () => { if (!noteFilling) noteAutosave.touch(); });
                 mde.codemirror.on('blur', () => flushNote(ctrl));
                 return mde;
             })();
         }
         return mdeLoading;
     }
-    async function flushNote(ctrl, keepalive) {
-        clearTimeout(noteTimer);
-        if (!noteDirty || !mde || !ctrl.id) return;
-        noteDirty = false;
-        const body = JSON.stringify({ text: mde.value() });
-        if (keepalive) {
-            fetch(`/api/notes/${ctrl.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
-            return;
-        }
-        await fetch(`/api/notes/${ctrl.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
-        changed('note', ctrl.id);
+    async function flushNote() {
+        if (noteAutosave) await noteAutosave.flush();
     }
     const notePanel = makePanel('note', {
         label: 'Nota', linkKind: 'note', nameField: 'title', icon: 'bi-journal-text', hasPin: true,
@@ -305,16 +291,15 @@
             noteFilling = true;
             if (!opts.keep || ed.value() !== (data.text || '')) ed.value(data.text || '');
             noteFilling = false;
-            noteDirty = false;
+            noteAutosave.reset();
             // nota recém-criada sempre em edição; as outras seguem o setting
             const wantPreview = !opts.isNew && !opts.keep && S()['notas.default_open_mode'] === 'preview';
             if (!opts.keep && ed.isPreviewActive() !== wantPreview) EasyMDE.togglePreview(ed);
             setTimeout(() => ed.codemirror.refresh(), 0);
         },
         flush: (ctrl) => flushNote(ctrl),
-        clear() { if (mde) { noteFilling = true; mde.value(''); noteFilling = false; noteDirty = false; } },
+        clear() { if (mde) { noteFilling = true; mde.value(''); noteFilling = false; noteAutosave.reset(); } },
     });
-    window.addEventListener('beforeunload', () => flushNote(notePanel, true));
 
     // ================= EVENTO =================
     function evFields(ctrl) {
@@ -421,8 +406,7 @@
         fill(ctrl, tl) {
             const tasks = tl.tasks || [];
             const done = tasks.filter(t => t.is_done).length;
-            const r = RANKS[tl.rank];
-            ctrl.$('.sp-rank').innerHTML = r ? `<span class="badge text-bg-${r[1]}">${r[0]}</span>` : '';
+            ctrl.$('.sp-rank').innerHTML = rankBadge(tl.rank);
             const dl = tl.deadline;
             const late = dl && dl.date < todayIso() && done < tasks.length && tasks.length;
             ctrl.$('.sp-deadline').innerHTML = dl
@@ -508,13 +492,12 @@
             `<button type="button" class="bg-${colorOr(k.color)} ${i === colIdx ? 'active' : ''}" title="${esc(k.name)}" data-go="${i}"></button>`).join('');
         const cards = c.cards || [];
         ctrl.$('.sp-cards').innerHTML = cards.map(card => {
-            const r = RANKS[card.rank];
             const prog = card.task_progress;
             return `<div class="sp-card ${openCards.has(card.id) ? 'open' : ''}" style="--sp-c: var(--bs-${col})" data-id="${card.id}">
                 <div class="d-flex align-items-center gap-1">
                     <span class="fw-semibold text-truncate">${esc(card.name)}</span>
                     <span class="ms-auto"></span>
-                    ${r ? `<span class="badge text-bg-${r[1]}">${r[0]}</span>` : ''}
+                    ${rankBadge(card.rank)}
                     ${card.deadline ? `<small class="text-secondary"><i class="bi bi-calendar-event"></i> ${ddmm(card.deadline.date)}</small>` : ''}
                     ${prog && prog.total ? `<small class="text-secondary">${counter(prog.done, prog.total)}</small>` : ''}
                 </div>

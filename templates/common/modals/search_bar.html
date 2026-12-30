@@ -24,11 +24,7 @@
     // O endpoint /api/search devolve o resultado por módulo ("notes: {...}",
     // "events: {...}") pra outros tipos (Tasks, Projects...) entrarem depois
     // sem quebrar o formato.
-    function escHtml(s) {
-        return String(s ?? '').replace(/[&<>"']/g, c => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-        }[c]));
-    }
+    const { escHtml } = window.Planner;   // static/js/utils.js
 
     const modal   = document.getElementById('searchModal');
     const input   = document.getElementById('globalSearchInput');
@@ -93,23 +89,21 @@
                 </div>`;
     }
 
-    function formatEventDate(isoDate) {
-        const [y, m, d] = isoDate.split('-').map(Number);
-        return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
-    }
+    // formato de Configurações (eventos.formato_data), static/js/utils.js
+    const formatEventDate = (isoDate) => Planner.formatDate(isoDate);
 
     function render(data) {
         const notes = data.notes || { title: [], folder: [], content: [] };
         const events = data.events || { name: [], month: [], day: [] };
         const tasks = data.tasks || { task: [], tasklist: [] };
         const html = [
-            sectionHtml('Notas — Título', notes.title, n => noteRowHtml(n, n.folder_name || 'Sem pasta')),
-            sectionHtml('Notas — Pasta', notes.folder, n => noteRowHtml(n, 'Pasta: ' + n.folder_name)),
+            sectionHtml('Notas — Título', notes.title, n => noteRowHtml(n, n.folder_name ? escHtml(n.folder_name) : 'Sem pasta')),
+            sectionHtml('Notas — Pasta', notes.folder, n => noteRowHtml(n, 'Pasta: ' + escHtml(n.folder_name))),
             sectionHtml('Notas — Trecho', notes.content, n => noteRowHtml(n, escHtml(n.snippet))),
             sectionHtml('Eventos — Nome', events.name, e => eventRowHtml(e, formatEventDate(e.date_start))),
             sectionHtml('Eventos — Mês', events.month, e => eventRowHtml(e, formatEventDate(e.date_start))),
             sectionHtml('Eventos — Dia', events.day, e => eventRowHtml(e, formatEventDate(e.date_start))),
-            sectionHtml('Tasks', tasks.task, t => taskRowHtml(t, t.task_list_name || 'Sem lista')),
+            sectionHtml('Tasks', tasks.task, t => taskRowHtml(t, t.task_list_name ? escHtml(t.task_list_name) : 'Sem lista')),
             sectionHtml('Listas de tasks', tasks.tasklist, tl => tasklistRowHtml(tl, 'Lista de tasks')),
         ].join('');
         results.innerHTML = html || '<p class="text-muted small mb-0">Nenhum resultado.</p>';
@@ -166,7 +160,7 @@
     async function runSearch(q) {
         const seq = ++requestSeq;
         if (!q) { results.innerHTML = ''; return; }
-        const data = await fetch('/api/search?q=' + encodeURIComponent(q)).then(r => r.json());
+        const data = await Planner.api('GET', '/api/search?q=' + encodeURIComponent(q));
         if (seq !== requestSeq) return; // resposta antiga chegou depois de uma busca mais nova — descarta
         render(data);
     }

@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, request, jsonify
 
 from db.database import SessionLocal
 from models.settings import Setting
+from routes.common import json_body
 
 settings_bp = Blueprint('settings', __name__)
 
@@ -140,6 +141,26 @@ for _scope, _label, _cats in SHORTCUT_GROUPS:
 DEFAULT_SETTINGS['customizacao.zoom'] = '100'   # % do tamanho do texto/interface
 
 
+def get_setting(db, key):
+    # Valor gravado, ou o padrão de DEFAULT_SETTINGS (vazio também cai no padrão)
+    row = db.query(Setting).filter(Setting.key == key).one_or_none()
+    return row.value if row and row.value else DEFAULT_SETTINGS.get(key)
+
+
+def get_int(db, key, minimum=None):
+    try:
+        value = int(get_setting(db, key))
+    except (TypeError, ValueError):
+        value = int(DEFAULT_SETTINGS[key])
+    return max(minimum, value) if minimum is not None else value
+
+
+def trash_retention_days(db, modulo):
+    # modulo: 'notas' | 'tarefas' | 'projetos'. None = sem lixeira (exclui na hora).
+    key = f'{modulo}.lixeira_retencao_dias'
+    return None if get_setting(db, key) == 'none' else get_int(db, key)
+
+
 def get_settings_dict():
     with SessionLocal() as db:
         rows = db.query(Setting).all()
@@ -160,7 +181,7 @@ def list_settings():
 
 @settings_bp.route('/api/settings', methods=['POST'])
 def update_settings():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     if not data:
         return jsonify({'error': 'no fields to update'}), 422
     with SessionLocal() as db:

@@ -745,7 +745,8 @@
 (function () {
     // Sem toast — pisca uma borda de sucesso no próprio campo alterado,
     // feedback rápido sem precisar posicionar/empilhar nada na tela.
-    function flashConfirm(el) {
+    // borda verde no campo que acabou de ser salvo (≠ Planner.flashConfirm, que troca o ícone)
+    function flashSavedField(el) {
         el.classList.add('border-success');
         setTimeout(() => el.classList.remove('border-success'), 700);
     }
@@ -897,17 +898,13 @@
     // ── Auto-save ─────────────────────────────────────────────────────────
     async function autoSave(el) {
         const data = collectSettings();
-        const updated = await fetch('/api/settings', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify(data),
-        }).then(r => r.json());
+        const updated = await Planner.api('POST', '/api/settings', data);
         applySettings(updated);
         window.__settings = updated;
         window.__applyTheme?.(updated);
         window.FocusClock?.refresh();   // duração/widget do Foco valem na hora
         window.SidePanels?.refresh();   // Multitarefa vale na hora
-        if (el) flashConfirm(el);
+        if (el) flashSavedField(el);
     }
     document.querySelectorAll('[data-setting]').forEach(el => {
         el.addEventListener('change', (e) => autoSave(e.target));
@@ -918,18 +915,14 @@
     document.getElementById('settingsResetBtn').addEventListener('click', () => _resetModal.show());
     document.getElementById('confirmResetBtn').addEventListener('click', async () => {
         _resetModal.hide();
-        const defaults = await fetch('/api/settings/reset', { method: 'POST' }).then(r => r.json());
+        const defaults = await Planner.api('POST', '/api/settings/reset');
         applySettings(defaults);
     });
 
     // ── Visualizar lixeira ───────────────────────────────────────────────
     // Reaproveita as APIs de Notes: busca as pastas pra achar a Lixeira
     // (is_system) e filtra as notas que estão nela — sem endpoint dedicado.
-    function escHtml(s) {
-        return String(s ?? '').replace(/[&<>"']/g, c => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-        }[c]));
-    }
+    const { escHtml } = window.Planner;   // static/js/utils.js
 
     const _trashModal = new bootstrap.Modal(document.getElementById('trashViewerModal'));
 
@@ -937,8 +930,8 @@
         const list = document.getElementById('trashViewerList');
         list.innerHTML = '<span class="list-group-item text-muted small">Carregando...</span>';
         const [folders, notes] = await Promise.all([
-            fetch('/api/note-folders').then(r => r.json()),
-            fetch('/api/notes').then(r => r.json()),
+            Planner.api('GET', '/api/note-folders'),
+            Planner.api('GET', '/api/notes'),
         ]);
         const lixeira = folders.find(f => f.is_system);
         const trashed = lixeira ? notes.filter(n => n.folder_id === lixeira.id) : [];
@@ -956,11 +949,7 @@
         `).join('');
         list.querySelectorAll('[data-restore]').forEach(btn => {
             btn.addEventListener('click', async () => {
-                await fetch('/api/notes/' + btn.dataset.restore, {
-                    method:  'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body:    JSON.stringify({ folder_id: null }),
-                });
+                await Planner.api('PUT', '/api/notes/' + btn.dataset.restore, { folder_id: null });
                 loadTrashViewer();
             });
         });
@@ -976,7 +965,7 @@
     async function loadTaskTrashViewer() {
         const list = document.getElementById('taskTrashViewerList');
         list.innerHTML = '<span class="list-group-item text-muted small">Carregando...</span>';
-        const tasklists = await fetch('/api/tasklists').then(r => r.json());
+        const tasklists = await Planner.api('GET', '/api/tasklists');
         const trashed = tasklists.filter(tl => tl.deleted_at);
         if (!trashed.length) {
             list.innerHTML = '<span class="list-group-item text-muted small">Lixeira vazia</span>';
@@ -992,7 +981,7 @@
         `).join('');
         list.querySelectorAll('[data-restore-tl]').forEach(btn => {
             btn.addEventListener('click', async () => {
-                await fetch('/api/tasklists/' + btn.dataset.restoreTl + '/restore', { method: 'POST' });
+                await Planner.api('POST', '/api/tasklists/' + btn.dataset.restoreTl + '/restore');
                 loadTaskTrashViewer();
             });
         });
@@ -1008,7 +997,7 @@
     async function loadProjectTrashViewer() {
         const list = document.getElementById('projectTrashViewerList');
         list.innerHTML = '<span class="list-group-item text-muted small">Carregando...</span>';
-        const projects = await fetch('/api/projects').then(r => r.json());
+        const projects = await Planner.api('GET', '/api/projects');
         const trashed = projects.filter(p => p.deleted_at);
         if (!trashed.length) {
             list.innerHTML = '<span class="list-group-item text-muted small">Lixeira vazia</span>';
@@ -1030,7 +1019,7 @@
         `).join('');
         list.querySelectorAll('[data-restore-project]').forEach(btn => {
             btn.addEventListener('click', async () => {
-                await fetch('/api/projects/' + btn.dataset.restoreProject + '/restore', { method: 'POST' });
+                await Planner.api('POST', '/api/projects/' + btn.dataset.restoreProject + '/restore');
                 loadProjectTrashViewer();
             });
         });

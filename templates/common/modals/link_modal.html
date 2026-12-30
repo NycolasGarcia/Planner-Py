@@ -52,15 +52,10 @@
     // bootstrap.bundle carrega DEPOIS dos modais (fim do base.html): instancia sob demanda
     const modal = { show: () => bootstrap.Modal.getOrCreateInstance(modalEl).show(), hide: () => bootstrap.Modal.getOrCreateInstance(modalEl).hide() };
 
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const colorOrAccent = (c) => c || 'accent';
-    const fmtDate = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
-    const RANKS = [
-        { r: 1, c: 'danger',    i: 'bi-check-circle-fill',   l: 'Fazer',   s: 'urgente e importante' },
-        { r: 2, c: 'primary',   i: 'bi-calendar-check-fill', l: 'Agendar', s: 'importante' },
-        { r: 3, c: 'warning',   i: 'bi-person-plus-fill',    l: 'Delegar', s: 'urgente' },
-        { r: 4, c: 'secondary', i: 'bi-trash-fill',          l: 'Deletar', s: 'nenhum dos dois' },
-    ];
+    const { escHtml: esc } = window.Planner;   // static/js/utils.js
+    const { colorOrAccent } = window.Planner;
+    const fmtDate = (iso) => Planner.formatDate(iso);   // formato de Configurações
+    const RANKS = Object.entries(Planner.RANKS).map(([r, v]) => ({ r: +r, ...v }));   // static/js/utils.js
     const rankLabel = (r) => (RANKS.find(x => x.r === r) || { l: 'sem prioridade' }).l;
 
     // Seções por entidade + cardinalidade ("1" = slot único, "N" = vários)
@@ -93,12 +88,8 @@
     const openSections = new Set(['nota', 'pasta', 'notas', 'evento', 'tasklist', 'projeto']);
     const cache = {};
 
-    async function api(method, url, body) {
-        const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-        const data = r.status === 204 ? null : await r.json().catch(() => null);
-        if (!r.ok) throw new Error((data && data.error) || `Erro ${r.status}`);
-        return data;
-    }
+    // static/js/utils.js; silencioso porque o modal mostra o erro na própria linha
+    const api = (method, url, body) => Planner.api(method, url, body, { silent: true });
     async function loadCaches() {
         const [notes, folders, events, tasklists, projects] = await Promise.all([
             api('GET', '/api/notes'), api('GET', '/api/note-folders'), api('GET', '/api/links/candidates/event'),
@@ -347,7 +338,7 @@
                 <div class="small fw-semibold mb-2"><i class="bi bi-plus-lg"></i> Criar evento e vincular</div>
                 <div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));">
                     <input type="text" class="form-control form-control-sm" data-lm-ev="name" placeholder="Nome" aria-label="Nome do evento" value="${esc(selfName())}">
-                    <input type="date" class="form-control form-control-sm" data-lm-ev="date" aria-label="Data" value="${new Date().toISOString().slice(0, 10)}">
+                    <input type="date" class="form-control form-control-sm" data-lm-ev="date" aria-label="Data" value="${Planner.localIso()}">
                     <input type="time" class="form-control form-control-sm" data-lm-ev="time" aria-label="Hora (opcional)">
                 </div>
                 <button type="button" class="btn btn-sm btn-accent mt-2" data-lm-create="event">Criar e vincular</button>

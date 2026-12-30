@@ -119,21 +119,18 @@
 
     // voltou pra janela (ou outra aba mudou o timer): busca o estado de novo
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') fetch('/api/focus').then(r => r.json()).then(receber).catch(() => {});
+        if (document.visibilityState === 'visible') Planner.api('GET', '/api/focus').then(receber).catch(() => {});
     });
 
     window.FocusClock = {
         get: snapshot,
         on(fn) { ouvintes.push(fn); fn(snapshot()); },
         async acao(nome, corpo) {
-            const r = await fetch(`/api/focus/${nome}`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}),
-            });
-            if (r.ok) receber(await r.json());
+            receber(await Planner.api('POST', `/api/focus/${nome}`, corpo || {}));
             return snapshot();
         },
         mmss,
         // re-lê o servidor (ex: Settings mudou duração ou o widget)
-        refresh: () => fetch('/api/focus').then(r => r.json()).then(receber).catch(() => {}),
+        refresh: () => Planner.api('GET', '/api/focus').then(receber).catch(() => {}),
     };
 })();

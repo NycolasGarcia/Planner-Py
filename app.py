@@ -4,7 +4,7 @@ import webbrowser
 import webview
 
 from flask import Flask, render_template, redirect, url_for
-from routes import events_bp, tasks_bp, projects_bp, notes_bp, focus_bp, graph_bp, cloud_bp, settings_bp, profile_bp, links_bp, dashboard_bp
+from routes import common_bp, events_bp, tasks_bp, projects_bp, notes_bp, focus_bp, graph_bp, cloud_bp, settings_bp, profile_bp, links_bp, dashboard_bp
 from routes.settings import get_settings_dict
 from db.init_db import init_db
 
@@ -46,6 +46,7 @@ class Api:
             webbrowser.open(url)
         return True
 
+app.register_blueprint(common_bp)   # erros das rotas /api viram JSON (routes/common.py)
 app.register_blueprint(events_bp)
 app.register_blueprint(tasks_bp)
 app.register_blueprint(projects_bp)

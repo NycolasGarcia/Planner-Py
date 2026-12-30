@@ -1,3 +1,4 @@
+from .common import common_bp   # tratadores de erro das rotas /api (sem rotas)
 from .events import events_bp
 from .tasks import tasks_bp
 from .projects import projects_bp

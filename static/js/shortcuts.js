@@ -75,10 +75,7 @@
         settings()['customizacao.zoom'] = String(pct);
         document.dispatchEvent(new CustomEvent('zoom:changed', { detail: pct }));
         clearTimeout(setZoom.t);
-        setZoom.t = setTimeout(() => fetch('/api/settings', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 'customizacao.zoom': String(pct) }),
-        }), 300);
+        setZoom.t = setTimeout(() => Planner.api('POST', '/api/settings', { 'customizacao.zoom': String(pct) }), 300);
     }
     const zoomNow = () => parseInt(settings()['customizacao.zoom'] || '100', 10) || 100;
 

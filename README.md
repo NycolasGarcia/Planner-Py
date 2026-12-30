@@ -8,7 +8,7 @@ App Desktop, offline-first, de organização e planejamento pessoal com foco em 
 
 Ferramentas:
 
-![Python](https://img.shields.io/badge/Python-blue?style=for-the-badge&logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python_3.14-blue?style=for-the-badge&logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-white?style=for-the-badge&logo=flask)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-red?style=for-the-badge)
 ![PyWebView](https://img.shields.io/badge/PyWebView-darkslategray?style=for-the-badge)
@@ -16,7 +16,7 @@ Ferramentas:
 
 Detalhes:
 
-![Version](https://img.shields.io/badge/version-0.1-grey?style=flat&color=darkgrey)
+![Version](https://img.shields.io/badge/version-0.2.0-grey?style=flat&color=darkgrey)
 ![Stars](https://img.shields.io/github/stars/NycolasGarcia/Planner-Py?style=flat&color=darkgrey)
 ![Repo Views](https://komarev.com/ghpvc/?username=NycolasGarcia&repo=Planner-Py&color=lightgrey)
 
@@ -89,7 +89,7 @@ graph LR
 
 - Editor Markdown que permite criar pastas e notas
 - Funções de Destaque incluem Auto-save, Ordenação, Download e Upload de arquivos
-- Suporte a Mermaid e LateX
+- Diagramas Mermaid e blocos de código com realce de sintaxe
 - Permite Busca global por pasta, título ou trecho do documento
 
 </details>
@@ -110,7 +110,7 @@ graph LR
 <summary><strong>Pesquisa</strong></summary>
 
 - Barra de pesquisa global acessível de qualquer tela
-- Permite buscar Notas, 
+- Busca Notas, Eventos e Tarefas num só lugar
 - Formato pensado pra crescer: cada módulo novo entra como uma seção a mais no mesmo resultado
 
 > **W.I.P**
@@ -120,11 +120,9 @@ graph LR
 <details>
 <summary><strong>Priorização</strong></summary>
 
-- Matrix de Eisenhower, permite classifica tasks e cards em 4 quadrantes (Fazer / Agendar / Delegar / Deletar)
-- Ao classificar, os itens são filtrados e destacados na lista ou kanban de origem
-- Filtros por prazo, ordem alfabética e projeto
-
-> **W.I.P**
+- Matriz de Eisenhower dentro de Tarefas: arraste suas listas para Fazer, Agendar, Delegar ou Deletar
+- A prioridade aparece em toda a ferramenta, da lista ao card do projeto
+- Filtre a barra lateral por prioridade e veja primeiro o que está atrasado
 
 </details>
 
@@ -132,11 +130,20 @@ graph LR
 <summary><strong>Foco</strong></summary>
 
 - Timer Pomodoro com ciclos configuráveis: trabalho, descanso curto e descanso longo
-- Alarme sonoro e popup que puxa a janela ao fim de cada fase
+- Alarme sonoro e notificação do sistema ao fim de cada fase
 - Contador de ciclos completados e indicador de fase atual
-- Widget que possibilita acompanhar em qualquer aba da ferramenta
+- Anel de progresso na barra lateral para acompanhar o timer de qualquer aba
+- Fechou o app? O timer continua de onde parou
 
-> **W.I.P**
+</details>
+
+<details>
+<summary><strong>Dashboard</strong></summary>
+
+- Tela inicial com o seu dia: eventos de hoje, pendências e prazos da semana
+- Conclua tarefas direto do Dashboard, sem abrir a lista
+- Acompanhe o ritmo das tarefas concluídas nos últimos 7 dias
+- Acesso rápido aos projetos fixados e às notas recentes
 
 </details>
 
@@ -191,13 +198,15 @@ graph LR
 
 - [ ] Customização e Liberdade
     - [ ] Import/Export
-    - [ ] Customização
+    - [x] Customização
+    - [x] Atalhos de teclado editáveis
     - [ ] Vaults
 
-- [ ] Produtividade
-    - [ ] Eisenhower Matrix
-    - [ ] Pomodoro
-    - [ ] Dashboard
+- [x] Produtividade
+    - [x] Eisenhower Matrix
+    - [x] Pomodoro
+    - [x] Dashboard
+    - [x] Multitarefa (painéis laterais)
 
 
 ## Suporte
@@ -214,15 +223,23 @@ graph LR
 
 | Camada | Ferramentas |
 |-|-|
-| Back-End | Python · Flask 3.1.3 · SQLAlchemy 2.0.51 |
+| Back-End | Python 3.14 · Flask 3.1.3 · SQLAlchemy 2.1.10 |
 | Banco de Dados | SQLite local (`planner.db`) |
-| Desktop | PyWebView 6.2.1 · janela configurável (resolução/orientação/redimensionável via Settings) |
-| Front-End | Bootstrap 5.3.8 · Bootstrap Icons 1.13.1 · Jinja2 |
-| Extras | FullCalendar 6 · EasyMDE · Mermaid.js · marked.js · highlight.js (todos offline) |
+| Desktop | PyWebView 6.2.1 · Edge WebView2 (Windows) · Qt 6.12 (Linux) · desktop-notifier 6.3.0 (avisos nativos) |
+| Front-End | Bootstrap 5.3.8 · Bootstrap Icons 1.13.1 · Jinja2 3.1.6 |
+| Extras | FullCalendar 6.1.19 · EasyMDE 2.21.0 · marked 15.0.12 · DOMPurify 3.2.3 · Mermaid · highlight.js 11.9.0 · SortableJS 1.15.6 (todos offline) |
 
 </div>
 
 ## Instalação
+
+### Requisitos
+
+- **Python 3.14**
+- **Windows** 10 ou 11 (a janela usa o Edge WebView2, que já vem no sistema)
+- **Linux** com glibc 2.34 ou mais novo (Ubuntu 22.04, Debian 12, Fedora 35 ou superiores)
+
+### Passo a passo
 
 ```bash
 # Clone o repositório
@@ -232,10 +249,10 @@ git clone https://github.com/NycolasGarcia/Planner-Py.git
 cd Planner-Py
 
 # Crie o ambiente virtual
-python -m venv venv
+py -3.14 -m venv venv        # Linux: python3.14 -m venv venv
 
 # Ative o ambiente
-venv\Scripts\activate
+venv\Scripts\activate       # Linux: source venv/bin/activate
 
 # Instale as dependências
 pip install -r requirements.txt
@@ -244,9 +261,8 @@ pip install -r requirements.txt
 py app.py
 ```
 
-> Recentemente, uma alternativa que indepente de terminal foi criada para simplificar operação
-> Basta acessar a pasta Planner-py/dist, selecionar o arquivo `boot.py` e *'Executar como programa'*
-> Funcional para ambos Windows e Linux
+> **Sem terminal:** abra a pasta `Planner-Py/dist` e execute o `boot.py` como programa.
+> Ele cria o ambiente no Python 3.14, instala o que faltar e abre o app. Funciona no Windows e no Linux.
 
 ## Estrutura do Projeto
 
@@ -254,14 +270,15 @@ py app.py
 Planner-Py/
 │
 ├── app.py                       # Entrada: Flask + PyWebView
-├── requirements.txt
+├── requirements.txt             # Dependências, todas com versão fixa
+├── .python-version              # Versão do Python da venv (3.14)
 │
 ├── dist/
 │   └── boot.py                  # Launcher (cria venv, instala deps, abre sem terminal)
 │
 ├── db/
 │   ├── base.py                  # DeclarativeBase
-│   ├── database.py              # Engine + SessionLocal (Android-aware)
+│   ├── database.py              # Engine + SessionLocal
 │   └── init_db.py               # Criação das tabelas + migrações
 │
 ├── models/                      # ORM models (um arquivo por entidade)
@@ -272,6 +289,8 @@ Planner-Py/
 │   └── settings.py
 │
 ├── routes/                      # Flask blueprints (um arquivo por módulo)
+├── services/                    # Regras compartilhadas (recorrência de eventos)
+├── tests/                       # Testes automatizados (banco temporário)
 │
 ├── templates/
 │   ├── common/                  # base.html, header, aside
@@ -285,8 +304,10 @@ Planner-Py/
     ├── fullcalendar/              # Calendário de Eventos (offline)
     ├── highlight/                 # Syntax highlighting (offline)
     ├── mermaid/                   # Diagramas em blocos de código (offline)
+    ├── dompurify/                 # Prévia de notas segura (offline)
+    ├── sortablejs/                # Arrastar e soltar (offline)
     ├── aos/
-    └── js/
+    └── js/                        # Scripts do app (utils, editor de notas, atalhos, painéis)
 
 ```
 

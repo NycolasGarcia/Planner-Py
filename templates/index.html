@@ -212,44 +212,22 @@
 <script>
 (function () {
     const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-    function esc(s) {
-        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
-    function colorVar(c) { return c ? `var(--bs-${c})` : 'var(--app-accent)'; }
+    const { escHtml: esc } = window.Planner;   // static/js/utils.js
+    const { colorVar } = window.Planner;   // sem cor = accent
     function icon(i, fallback) { const v = i || fallback; return v.startsWith('bi ') ? v : `bi ${v}`; }
     function parseDate(iso) { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); }
     // Datas seguem a config de Eventos (eventos.formato_data / ano_completo),
     // igual a formatDateLabel de templates/events.html
     const SET = window.__settings || {};
-    function fmtDate(d, withYear) {
-        const dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0');
-        const yy = SET['eventos.ano_completo'] === 'false' ? String(d.getFullYear()).slice(-2) : String(d.getFullYear());
-        const f = SET['eventos.formato_data'];
-        if (!withYear) return f === 'dmy' || !f ? `${dd}/${mm}` : `${mm}/${dd}`;
-        return f === 'mdy' ? `${mm}/${dd}/${yy}` : f === 'ymd' ? `${yy}/${mm}/${dd}` : `${dd}/${mm}/${yy}`;
-    }
+    const fmtDate = (d, withYear) => Planner.formatDate(d, withYear);   // static/js/utils.js
     function shortDate(iso) { const d = parseDate(iso); return `${WEEKDAYS[d.getDay()]}, ${fmtDate(d, false)}`; }
     // Contador de tarefas segue tarefas.contador (absoluto x/y | percentual x% | nenhum)
-    function fmtCount(p) {
-        const mode = SET['tarefas.contador'] || 'absoluto';
-        if (mode === 'nenhum' || !p) return '';
-        return mode === 'percentual' ? `${p.total ? Math.round(100 * p.done / p.total) : 0}%` : `${p.done}/${p.total}`;
-    }
-    function timeAgo(iso) {
-        if (!iso) return '';
-        const mins = Math.round((Date.now() - new Date(iso + (iso.endsWith('Z') ? '' : 'Z'))) / 60000);
-        if (mins < 1) return 'agora';
-        if (mins < 60) return `há ${mins} min`;
-        const h = Math.round(mins / 60);
-        if (h < 24) return `há ${h} h`;
-        const d = Math.round(h / 24);
-        return d === 1 ? 'ontem' : `há ${d} dias`;
-    }
+    const fmtCount = (p) => (p ? Planner.taskCounter(p.done, p.total) : '');
+    const { timeAgo } = window.Planner;
     const empty = (txt, href, cta) => `<div class="dash-empty">${txt}${href ? `<br><a href="${href}">${cta}</a>` : ''}</div>`;
 
     // Eisenhower (mesmas cores da aba Prioridades em templates/tasks.html)
-    const RANKS = { 1: { l: 'Fazer', c: 'danger' }, 2: { l: 'Agendar', c: 'primary' }, 3: { l: 'Delegar', c: 'warning' }, 4: { l: 'Deletar', c: 'secondary' } };
-    const rankBadge = (r) => RANKS[r] ? `<span class="badge text-bg-${RANKS[r].c} flex-shrink-0">${RANKS[r].l}</span>` : '';
+    const { RANKS, rankBadge } = window.Planner;
     const KIND_ICON = { tasklist: 'bi-check2-square', project: 'bi-kanban' };
     const hrefOf = (kind, id) => kind === 'tasklist' ? `/tasks?open_list=${id}` : `/projects/${id}`;
     function ctxText(ctx) { return ctx ? `${ctx.project} · ${ctx.column}` : ''; }
@@ -419,7 +397,7 @@
     let noteSearchSeq = 0, noteSearchTimer = null;
     async function searchNotes(q) {
         const seq = ++noteSearchSeq;
-        const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`).then(x => x.json());
+        const r = await Planner.api('GET', `/api/search?q=${encodeURIComponent(q)}`);
         if (seq !== noteSearchSeq) return;   // chegou resposta de uma busca antiga
         // bate no título primeiro, depois no texto; cada nota uma vez só
         const byId = new Map();
@@ -469,7 +447,7 @@
     });
 
     async function load() {
-        const data = await fetch('/api/dashboard').then(r => r.json());
+        const data = await Planner.api('GET', '/api/dashboard');
         renderHeader(data.today);
         renderHoje(data);
         renderFoco(data);
@@ -485,7 +463,7 @@
         const id = e.target.dataset.dashToggle;
         if (!id) return;
         e.target.closest('.dash-row').classList.add('leaving');
-        await fetch(`/api/tasks/${id}/toggle`, { method: 'POST' });
+        await Planner.api('POST', `/api/tasks/${id}/toggle`);
         setTimeout(load, 250);   // sai de Pendências (a lista some ao bater 100%) e entra em Concluídas
     });
 

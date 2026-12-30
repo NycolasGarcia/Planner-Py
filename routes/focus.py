@@ -7,6 +7,7 @@ from flask import Blueprint, render_template, request, jsonify
 from db.database import SessionLocal
 from models.focus_timer import FocusTimer
 from routes.settings import get_settings_dict
+from routes.common import json_body
 
 focus_bp = Blueprint('focus', __name__)
 log = logging.getLogger(__name__)
@@ -205,7 +206,7 @@ def focus_action(acao):
         elif acao == 'pular':
             _avancar(rows, ativo, iniciar=False)
         elif acao == 'fase':
-            tipo = (request.get_json(silent=True) or {}).get('fase')
+            tipo = (json_body()).get('fase')
             if tipo not in FASES:
                 return jsonify({'error': 'fase inválida'}), 422
             if tipo != ativo.tipo:

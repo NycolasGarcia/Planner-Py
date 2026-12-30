@@ -21,6 +21,7 @@ nem vira atraso.
 from datetime import date, timedelta
 
 from flask import Blueprint, jsonify
+from sqlalchemy.orm import selectinload
 from sqlalchemy import select
 
 from db.database import SessionLocal
@@ -31,7 +32,7 @@ from models.project import Project
 from models.task import Task
 from models.task_list import TaskList
 from routes.events import _expand_occurrences
-from routes.projects import _serialize_project
+from routes.projects import _serialize_project, _load_projects
 from routes.tasks import _task_is_done
 
 dashboard_bp = Blueprint('dashboard', __name__)
@@ -49,8 +50,10 @@ def dashboard():
     today = date.today()
     with SessionLocal() as db:
         lixeira = db.execute(select(NoteFolder).where(NoteFolder.is_system.is_(True))).scalars().first()
-        projects = db.execute(select(Project).where(Project.deleted_at.is_(None))).scalars().all()
-        lists = db.execute(select(TaskList).where(TaskList.deleted_at.is_(None))).scalars().all()
+        # colunas/cards/listas/tarefas em lote (sem N+1, ver _load_projects)
+        projects, _refs = _load_projects(db, select(Project).where(Project.deleted_at.is_(None)))
+        lists = db.execute(select(TaskList).options(selectinload(TaskList.tasks))
+                           .where(TaskList.deleted_at.is_(None))).scalars().all()
 
         # card de cada lista: lista anexada a card mostra o projeto como contexto
         card_of_list = {}

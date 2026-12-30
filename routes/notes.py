@@ -14,6 +14,8 @@ from models.event import Event
 from models.task import Task
 from models.task_list import TaskList
 from routes.events import _expand_occurrences
+from routes.common import get_or_404, json_body
+from routes.settings import trash_retention_days
 
 notes_bp = Blueprint('notes', __name__)
 
@@ -52,16 +54,7 @@ def _get_lixeira(db):
 
 
 def _trash_retention_days(db):
-    # 'none' = sem retenção, exclusão é sempre permanente na hora.
-    # Qualquer outro valor (ou ausência de setting) cai no default de 7 dias.
-    row = db.query(Setting).filter(Setting.key == 'notas.lixeira_retencao_dias').one_or_none()
-    value = row.value if row else None
-    if value == 'none':
-        return None
-    try:
-        return int(value) if value else 7
-    except (TypeError, ValueError):
-        return 7
+    return trash_retention_days(db, 'notas')
 
 
 def _purge_expired_trash(db):
@@ -105,7 +98,7 @@ def list_notes():
 
 @notes_bp.route('/api/notes', methods=['POST'])
 def create_note():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     title = (data.get('title') or '').strip()
     if not title:
         return jsonify({'error': 'title is required'}), 422
@@ -132,19 +125,15 @@ def create_note():
 @notes_bp.route('/api/notes/<int:note_id>', methods=['GET'])
 def get_note(note_id):
     with SessionLocal() as db:
-        note = db.get(Note, note_id)
-        if not note:
-            return jsonify({'error': 'not found'}), 404
+        note = get_or_404(db, Note, note_id)
         return jsonify(_serialize(note))
 
 
 @notes_bp.route('/api/notes/<int:note_id>', methods=['PUT'])
 def update_note(note_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        note = db.get(Note, note_id)
-        if not note:
-            return jsonify({'error': 'not found'}), 404
+        note = get_or_404(db, Note, note_id)
         lixeira = _get_lixeira(db)
         content_changed = False
         if 'title' in data:
@@ -185,9 +174,7 @@ def update_note(note_id):
 @notes_bp.route('/api/notes/<int:note_id>', methods=['DELETE'])
 def delete_note(note_id):
     with SessionLocal() as db:
-        note = db.get(Note, note_id)
-        if not note:
-            return jsonify({'error': 'not found'}), 404
+        note = get_or_404(db, Note, note_id)
         lixeira = _get_lixeira(db)
         already_trashed = bool(lixeira and note.folder_id == lixeira.id)
         retention = _trash_retention_days(db)
@@ -210,7 +197,7 @@ def reorder_notes():
     # destino representa essa mudança (pasta específica, ou a área de
     # soltas de Fixadas/Outras) — soltar DENTRO de uma pasta nunca mexe
     # em is_pinned da nota.
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
         lixeira = _get_lixeira(db)
@@ -234,7 +221,7 @@ def reorder_notes():
 
 @notes_bp.route('/api/note-folders/reorder', methods=['POST'])
 def reorder_note_folders():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     order = data.get('order') or []
     with SessionLocal() as db:
         by_id = {f.id: f for f in db.execute(select(NoteFolder).where(NoteFolder.id.in_(order))).scalars()}
@@ -255,7 +242,7 @@ def list_note_folders():
 
 @notes_bp.route('/api/note-folders', methods=['POST'])
 def create_note_folder():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify({'error': 'name is required'}), 422
@@ -276,11 +263,9 @@ def create_note_folder():
 
 @notes_bp.route('/api/note-folders/<int:folder_id>', methods=['PUT'])
 def update_note_folder(folder_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with SessionLocal() as db:
-        folder = db.get(NoteFolder, folder_id)
-        if not folder:
-            return jsonify({'error': 'not found'}), 404
+        folder = get_or_404(db, NoteFolder, folder_id)
         if folder.is_system:
             return jsonify({'error': 'Lixeira cannot be edited'}), 422
         if 'name' in data:
@@ -304,9 +289,7 @@ def update_note_folder(folder_id):
 @notes_bp.route('/api/note-folders/<int:folder_id>', methods=['DELETE'])
 def delete_note_folder(folder_id):
     with SessionLocal() as db:
-        folder = db.get(NoteFolder, folder_id)
-        if not folder:
-            return jsonify({'error': 'not found'}), 404
+        folder = get_or_404(db, NoteFolder, folder_id)
         if folder.is_system:
             return jsonify({'error': 'Lixeira cannot be deleted'}), 422
         # SQLite não aplica ON DELETE SET NULL sem PRAGMA foreign_keys=ON —
@@ -329,13 +312,11 @@ def delete_note_folder(folder_id):
 
 @notes_bp.route('/api/notes/<int:note_id>/export', methods=['POST'])
 def export_note(note_id):
-    data   = request.get_json(silent=True) or {}
+    data   = json_body()
     fmt    = 'txt' if data.get('format') == 'txt' else 'md'
 
     with SessionLocal() as db:
-        note = db.get(Note, note_id)
-        if not note:
-            return jsonify({'error': 'not found'}), 404
+        note = get_or_404(db, Note, note_id)
         filename = (note.title or 'nota') + '.' + fmt
         text     = note.text or ''
 
@@ -359,7 +340,7 @@ def export_note(note_id):
 
 @notes_bp.route('/api/notes/bulk-update', methods=['POST'])
 def bulk_update_notes():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     ids  = data.get('ids', [])
     if not ids:
         return jsonify({'error': 'no ids'}), 422
@@ -390,7 +371,7 @@ def bulk_update_notes():
 
 @notes_bp.route('/api/notes/export-bulk', methods=['POST'])
 def export_notes_bulk():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     ids  = data.get('ids', [])
     fmt  = 'txt' if data.get('format') == 'txt' else 'md'
     if not ids:
@@ -408,11 +389,22 @@ def export_notes_bulk():
 
     folder = result[0] if isinstance(result, (list, tuple)) else result
     for title, text in notes_data:
-        safe = ''.join(c for c in title if c.isalnum() or c in ' _-').strip() or 'nota'
-        with open(os.path.join(folder, safe + '.' + fmt), 'w', encoding='utf-8') as f:
+        with open(_unique_export_path(folder, title, fmt), 'w', encoding='utf-8') as f:
             f.write(text)
 
     return jsonify({'count': len(notes_data)}), 200
+
+
+def _unique_export_path(folder, title, ext):
+    # Nunca sobrescreve: títulos iguais (ou um arquivo que já estava na
+    # pasta) viram "Reunião (2).md", "Reunião (3).md"...
+    safe = ''.join(c for c in title if c.isalnum() or c in ' _-').strip() or 'nota'
+    path = os.path.join(folder, f'{safe}.{ext}')
+    n = 2
+    while os.path.exists(path):
+        path = os.path.join(folder, f'{safe} ({n}).{ext}')
+        n += 1
+    return path
 
 
 @notes_bp.route('/api/icons')
@@ -516,7 +508,8 @@ def search():
                 if target_day and any(o.day == target_day for o in occurrences):
                     day_hits.append(base)
 
-        tasklists = db.execute(select(TaskList)).scalars().all()
+        # lista na lixeira (e as tarefas dela) não aparece na busca
+        tasklists = db.execute(select(TaskList).where(TaskList.deleted_at.is_(None))).scalars().all()
         tasklists_by_id = {tl.id: tl for tl in tasklists}
         tasklist_hits = [
             {'id': tl.id, 'name': tl.name, 'icon': tl.icon, 'color': tl.color}
@@ -527,6 +520,8 @@ def search():
             if not (t.name and ql in t.name.lower()):
                 continue
             tl = tasklists_by_id.get(t.task_list_id)
+            if t.task_list_id is not None and tl is None:
+                continue   # tarefa de lista na lixeira
             task_hits.append({
                 'id': t.id, 'name': t.name,
                 'task_list_id': t.task_list_id,

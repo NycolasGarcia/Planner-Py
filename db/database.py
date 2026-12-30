@@ -15,17 +15,23 @@ def _resolve_db_path():
     if hasattr(sys, 'getandroidapilevel'):
         from android.storage import app_storage_path
         return os.path.join(app_storage_path(), 'planner.db')
-    # Desktop (dev): caminho relativo, resolve pro diretório de onde
-    # `python app.py` é chamado — problema separado (empacotamento via
-    # PyInstaller etc.), ainda não é o caso hoje.
-    return 'planner.db'
+    # PLANNER_DB aponta pra outro arquivo (testes usam um banco descartável;
+    # depois, os Cofres).
+    if os.environ.get('PLANNER_DB'):
+        return os.path.abspath(os.environ['PLANNER_DB'])
+    # Desktop: sempre a raiz do projeto, venha de onde vier o `python app.py`.
+    # Antes era relativo à pasta atual, e abrir de outro lugar criava um banco
+    # vazio (parecia que os dados tinham sumido).
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'planner.db')
 
 
-DATABASE_URL = f"sqlite:///{_resolve_db_path()}"
+DB_PATH = _resolve_db_path()
+DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 engine = create_engine(
     DATABASE_URL,
-    echo=True,  # mostra queries (ótimo pra debug)
+    # PLANNER_SQL_ECHO=1 mostra cada query no terminal (debug)
+    echo=os.environ.get('PLANNER_SQL_ECHO') == '1',
     future=True
 )
 
